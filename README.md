@@ -1,3 +1,5 @@
+**This is the FES DE25 port. See [fes/README.md](fes/README.md) for what it changes and leaves out.**
+
 # Nuked-MD port for MiSTer
 
 ![nukedmd_logo](rtl/nuked-md/nukedmd_logo.png)

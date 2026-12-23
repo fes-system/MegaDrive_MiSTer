@@ -18,11 +18,22 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>. 
 //
 
+// FES: changed for the FES DE25 MiSTer shell (fes/README.md, "SDRAM"). The
+// access is still seven clocks and the ports are upstream's; what changed:
+//  - CAS latency 3: at 107 MHz the DE25's SDRAM chips allow 2 only to 100 MHz.
+//  - The read word comes through the shell's fes_sdram_capture, so a read
+//    completes while the next access is already under way.
+//  - An explicit PRECHARGE five clocks after ACTIVE in place of auto-precharge,
+//    which at this clock would start before the chips' tRAS (42 ns) is over.
+//  - Initialisation waits for the PLL and issues the chips' refresh cycles.
+//  - SDRAM_DQ is driven from a registered word and enable, and every register
+//    with an initial value is at module scope (both for Quartus Pro).
+
 module sdram
 (
 
 	// interface to the MT48LC16M16 chip
-	inout  reg [15:0] SDRAM_DQ,   // 16 bit bidirectional data bus
+	inout      [15:0] SDRAM_DQ,   // 16 bit bidirectional data bus
 	output reg [12:0] SDRAM_A,    // 13 bit multiplexed address bus
 	output reg        SDRAM_DQML, // byte mask
 	output reg        SDRAM_DQMH, // byte mask
@@ -37,6 +48,7 @@ module sdram
 	// cpu/chipset interface
 	input             init,			// init signal after FPGA config to initialize RAM
 	input             clk,			// sdram is accessed at up to 128MHz
+	input             clk_capture,	// FES: clk's rate at the phase the read word is captured on
 
 	input      [24:1] addr0,
 	input             wrl0,
@@ -44,7 +56,7 @@ module sdram
 	input      [15:0] din0,
 	output     [15:0] dout0,
 	input             req0,
-	output reg        ack0,
+	output reg        ack0 = 0,
 	
 	input      [24:1] addr1,
 	input             wrl1,
@@ -52,7 +64,7 @@ module sdram
 	input      [15:0] din1,
 	output     [15:0] dout1,
 	input             req1,
-	output reg        ack1,
+	output reg        ack1 = 0,
 	
 	input      [24:1] addr2,
 	input             wrl2,
@@ -60,17 +72,16 @@ module sdram
 	input      [15:0] din2,
 	output     [15:0] dout2,
 	input             req2,
-	output reg        ack2
+	output reg        ack2 = 0
 );
 
 assign SDRAM_nCS = 0;
 assign SDRAM_CKE = 1;
-assign {SDRAM_DQMH,SDRAM_DQML} = SDRAM_A[12:11];
 
-localparam RASCAS_DELAY   = 3'd2; // tRCD=20ns -> 2 cycles@85MHz
+localparam RASCAS_DELAY   = 3'd2; // tRCD=18ns -> 2 cycles@107MHz
 localparam BURST_LENGTH   = 3'd0; // 0=1, 1=2, 2=4, 3=8, 7=full page
 localparam ACCESS_TYPE    = 1'd0; // 0=sequential, 1=interleaved
-localparam CAS_LATENCY    = 3'd2; // 2/3 allowed
+localparam CAS_LATENCY    = 3'd3; // 2/3 allowed
 localparam OP_MODE        = 2'd0; // only 0 (standard operation) allowed
 localparam NO_WRITE_BURST = 1'd1; // 0=write burst enabled, 1=only single access write
 
@@ -79,10 +90,17 @@ localparam MODE = { 3'b000, NO_WRITE_BURST, OP_MODE, CAS_LATENCY, ACCESS_TYPE, B
 localparam STATE_IDLE  = 3'd0;             // state to check the requests
 localparam STATE_START = STATE_IDLE+1'd1;  // state in which a new command is started
 localparam STATE_CONT  = STATE_START+RASCAS_DELAY;
-localparam STATE_READY = STATE_CONT+CAS_LATENCY+1'd1;
-localparam STATE_LAST  = STATE_READY;      // last state in cycle
+localparam STATE_PRE   = STATE_CONT+3'd3;  // tRAS=42ns -> 5 cycles from START; tRP=18ns -> 2 cycles to the next
+localparam STATE_LAST  = STATE_PRE;        // last state in cycle
 
-reg  [2:0] state;
+localparam MODE_NORMAL = 2'b00;
+localparam MODE_RESET  = 2'b01;
+localparam MODE_LDM    = 2'b10;
+localparam MODE_PRE    = 2'b11;
+
+reg  [2:0] state = STATE_IDLE;
+reg  [1:0] mode = MODE_RESET;
+reg  [4:0] reset = 5'h1f;
 reg [22:1] a;
 reg [15:0] data;
 reg        we;
@@ -99,94 +117,134 @@ assign dout0 = dout;
 assign dout1 = dout;
 assign dout2 = dout;
 
+reg [9:0] rfs_cnt = 0;
+reg       rfs = 0, rfs2 = 0;
+
+// init is the PLL's lock, dropped asynchronously. Hold the controller in reset
+// for 1.2 ms after it: the chips want 100 us of steady clock before the first
+// command, and their contents outlast the pause (a refresh is due in 64 ms).
+reg  [1:0] init_sync = 2'b11;
+reg [16:0] init_cnt = 0;
+reg        init_hold = 1;
+always @(posedge clk) begin
+	init_sync <= {init_sync[0], init};
+	if(init_sync[1]) begin
+		init_cnt  <= 0;
+		init_hold <= 1;
+	end
+	else begin
+		init_cnt  <= init_cnt + 1'd1;
+		if(&init_cnt) init_hold <= 0;
+	end
+end
+
+// The request each port last started: ack follows it when the access completes.
+reg [2:0] issued = 0;
+wire [2:0] req  = {req2, req1, req0};
+wire [2:0] ack  = {ack2, ack1, ack0};
+wire [2:0] pend = (issued ^ req) & ~(issued ^ ack);
+
+// The access on its way back. READ reaches the pins on the edge that leaves
+// STATE_CONT; the shell hands its word over 4.5 clocks later (read_clock in
+// fes/sdram.toml) and dout takes it on the fifth. Writes complete alike.
+reg [2:0] done_1 = 0, done_2 = 0, done_3 = 0, done_4 = 0, done_5 = 0;
+wire [15:0] dq_in;
+
+fes_sdram_capture #(.FALLING(1)) dq_capture
+(
+	.capture_clock(clk_capture),
+	.clock(clk),
+	.SDRAM_DQ(SDRAM_DQ),
+	.data(dq_in)
+);
 
 // access manager
 always @(posedge clk) begin
-	reg [9:0] rfs_cnt;
-	reg rfs, rfs2;
-	
 	rfs_cnt <= rfs_cnt + 1'd1;
-	if (rfs_cnt == 850) begin
+	if (rfs_cnt == 820) begin // FES: 7.8 us at the PAL clock too (upstream 850, 8.0 us)
 		rfs <= 1;
 		rfs_cnt <= 0;
 	end
 
-	if (rfs_cnt == 425) rfs2 <= 1;
+	if (rfs_cnt == 410) rfs2 <= 1;
 	
 	if(state == STATE_IDLE && mode == MODE_NORMAL) begin
+		active <= 0;
+		ram_req <= 0;
 		if (rfs) begin
 			rfs <= 0;
 			rfs2 <= 0;
 			rfs_cnt <= 0;
 			we <= 0;
 			dqm <= 2'b00;
-			active <= 0;
 			state <= STATE_START;
 		end
-		else if (ack0 != req0) begin
+		else if (pend[0]) begin
 			{ba,a} <= addr0;
 			data <= din0;
 			we <= wr[0];
 			dqm <= wr[0] ? ~{wrh0,wrl0} : 2'b00;
 			active <= 1;
 			ram_req[0] <= 1;
+			issued[0] <= req0;
 			rfs <= rfs2;
 			state <= STATE_START;
 		end
-		else if (ack1 != req1) begin
+		else if (pend[1]) begin
 			{ba,a} <= addr1;
 			data <= din1;
 			we <= wr[1];
 			dqm <= wr[1] ? ~{wrh1,wrl1} : 2'b00;
 			active <= 1;
 			ram_req[1] <= 1;
+			issued[1] <= req1;
 			rfs <= rfs2;
 			state <= STATE_START;
 		end
-		else if (ack2 != req2) begin
+		else if (pend[2]) begin
 			{ba,a} <= addr2;
 			data <= din2;
 			we <= wr[2];
 			dqm <= wr[2] ? ~{wrh2,wrl2} : 2'b00;
 			active <= 1;
 			ram_req[2] <= 1;
+			issued[2] <= req2;
 			rfs <= rfs2;
 			state <= STATE_START;
 		end
 	end
 
-	if(state == STATE_READY && ram_req) begin
-		dout <= SDRAM_DQ;
-		active <= 0;
-		ram_req <= 0;
-		if (ram_req[0]) ack0 <= req0;
-		else if (ram_req[1]) ack1 <= req1;
-		else if (ram_req[2]) ack2 <= req2;
-	end
+	done_1 <= (state == STATE_CONT && mode == MODE_NORMAL) ? ram_req : 3'd0;
+	done_2 <= done_1;
+	done_3 <= done_2;
+	done_4 <= done_3;
+	done_5 <= done_4;
+	if(done_5) dout <= dq_in;
+	if(done_5[0]) ack0 <= issued[0];
+	if(done_5[1]) ack1 <= issued[1];
+	if(done_5[2]) ack2 <= issued[2];
 
 	if(mode != MODE_NORMAL || state != STATE_IDLE || reset) begin
 		state <= state + 1'd1;
 		if(state == STATE_LAST) state <= STATE_IDLE;
 	end
+
+	// An access the PLL's restart cut short is still due.
+	if(init_hold) begin
+		{done_1, done_2, done_3, done_4, done_5} <= '0;
+		issued <= ack;
+		active <= 0;
+		ram_req <= 0;
+	end
 end
 
 
-localparam MODE_NORMAL = 2'b00;
-localparam MODE_RESET  = 2'b01;
-localparam MODE_LDM    = 2'b10;
-localparam MODE_PRE    = 2'b11;
-
 // initialization 
-reg [1:0] mode;
-reg [4:0] reset=5'h1f;
-
-initial reset=5'h1f;
-
 always @(posedge clk) begin
-	reg init_old=0;
-	init_old <= init;
-
-	if(init_old & ~init) reset <= 5'h1f;
+	if(init_hold) begin
+		reset <= 5'h1f;
+		if(state == STATE_LAST) mode <= MODE_RESET;
+	end
 	else if(state == STATE_LAST) begin
 		if(reset != 0) begin
 			reset <= reset - 5'd1;
@@ -198,6 +256,10 @@ always @(posedge clk) begin
 	end
 end
 
+// reset counts 12 to 3 while mode is MODE_RESET between PRECHARGE and LOAD MODE:
+// ten refresh cycles there (the chips ask for eight).
+wire init_rfs = (reset <= 12 && reset >= 3);
+
 localparam CMD_NOP             = 3'b111;
 localparam CMD_ACTIVE          = 3'b011;
 localparam CMD_READ            = 3'b101;
@@ -207,32 +269,51 @@ localparam CMD_PRECHARGE       = 3'b010;
 localparam CMD_AUTO_REFRESH    = 3'b001;
 localparam CMD_LOAD_MODE       = 3'b000;
 
+reg [15:0] dq_out;
+reg        dq_oe = 0;
+assign SDRAM_DQ = dq_oe ? dq_out : 16'hZZZZ;
+
 // SDRAM state machines
 always @(posedge clk) begin
 	if(state == STATE_START) SDRAM_BA <= (mode == MODE_NORMAL) ? ba : 2'b00;
 
-	SDRAM_DQ <= 'Z;
-	casex({active,we,mode,state})
-		{2'bXX, MODE_NORMAL, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= active ? CMD_ACTIVE : CMD_AUTO_REFRESH;
-		{2'b11, MODE_NORMAL, STATE_CONT }: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE, SDRAM_DQ} <= {CMD_WRITE, data};
-		{2'b10, MODE_NORMAL, STATE_CONT }: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_READ;
-
-		// init
-		{2'bXX,    MODE_LDM, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_LOAD_MODE;
-		{2'bXX,    MODE_PRE, STATE_START}: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_PRECHARGE;
-
-		                          default: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_NOP;
-	endcase
+	dq_oe <= 0;
+	{SDRAM_DQMH, SDRAM_DQML} <= 2'b00;
+	{SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_NOP;
+	SDRAM_A <= 0;
 
 	if(mode == MODE_NORMAL) begin
-		casex(state)
-			STATE_START: SDRAM_A <= a[13:1];
-			STATE_CONT:  SDRAM_A <= {dqm, 2'b10, a[22:14]};
+		case(state)
+			STATE_START: begin
+				if(!init_hold) {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= active ? CMD_ACTIVE : CMD_AUTO_REFRESH;
+				SDRAM_A <= a[13:1];
+			end
+			STATE_CONT: if(active) begin
+				{SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= we ? CMD_WRITE : CMD_READ;
+				SDRAM_A <= {4'b0000, a[22:14]};
+				{SDRAM_DQMH, SDRAM_DQML} <= dqm;
+				dq_out <= data;
+				dq_oe <= we;
+			end
+			STATE_PRE: if(active) begin
+				{SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_PRECHARGE;
+			end
+			default:;
 		endcase
 	end
-	else if(mode == MODE_LDM && state == STATE_START) SDRAM_A <= MODE;
-	else if(mode == MODE_PRE && state == STATE_START) SDRAM_A <= 13'b0010000000000;
-	else SDRAM_A <= 0;
+	else if(state == STATE_START) begin
+		case(mode)
+			MODE_LDM: begin
+				{SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_LOAD_MODE;
+				SDRAM_A <= MODE;
+			end
+			MODE_PRE: begin
+				{SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_PRECHARGE;
+				SDRAM_A <= 13'b0010000000000;
+			end
+			default: if(init_rfs) {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_AUTO_REFRESH;
+		endcase
+	end
 end
 
 altddio_out

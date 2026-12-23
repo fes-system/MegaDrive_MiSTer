@@ -21,6 +21,7 @@ module cartridge
 (
 	input             clk,
 	input             clk_ram,
+	input             clk_ram_capture, // FES: the SDRAM read capture clock
 	input             reset,
 	input             reset_sdram,
 
@@ -42,7 +43,7 @@ module cartridge
 	input             cart_dl_wr,
 	output reg        cart_dl_wait,
 
-	input             cart_ms,
+	// FES: no cart_ms: Master System mode is left out (fes/README.md)
 	input      [23:1] cart_addr,
 	output reg [15:0] cart_data,
 	input      [15:0] cart_data_wr,
@@ -70,20 +71,78 @@ module cartridge
 
 	output            ym2612_quirk,
 
-	input             fm_en,
-	output     [13:0] fm_audio,
-
 	output     [23:0] md_addr
 );
+
+// FES: declared before their first use. Quartus Pro makes an implicit net of a
+// name used before its declaration (Warnings 16746, 16788).
+reg        rom_wr = 0;
+wire       rom_wrack;
+reg [26:0] cart_wr_addr;
+reg data_en;
+reg  [24:1] rom_addr;
+reg         rom_req;
+wire        rom_ack;
+wire [15:0] rom_data;
+reg         rom_rd;
+reg         dtack_ext;
+wire  [7:0] sram_q;
+wire [24:1] md_cart_addr;
+wire svp_dma;
+wire svp_cs;
+wire [20:1] rom2_a;
+wire [15:0] rom2_data;
+wire        rom2_req;
+wire        rom2_ack;
+wire [15:0] svp_data;
+wire        svp_dtack_n;
+wire [15:0] svp_dram_a;
+wire [15:0] svp_dram_do;
+wire        svp_dram_we;
+wire md_sram_cs;
+wire md_eeprom_cs;
+logic [15:0] md_eeprom_data;
+wire [12:0] eeprom_ram_a;
+wire  [7:0] eeprom_ram_d;
+wire        eeprom_ram_we;
+reg         eeprom_bank;
+wire eeprom_sda;
+reg         ep_si, m95_so, ep_sck, ep_hold, ep_cs;
+wire  [7:0] m95_di, m95_q;
+wire [11:0] m95_addr;
+wire        m95_rnw;
+wire pier_prot_cs;
+reg [15:0] pier_prot_data;
+wire pier_eeprom_cs;
+wire [15:0] pier_eeprom_data;
+wire rom_we;
+reg rom_prot;
+wire jcart_cs;
+wire cart_cs_ext;
+wire [23:1] realtec_addr;
+wire sf_cs;
+wire [15:0] sf_data;
+wire [15:0] sf004_do;
+wire sf_sram_en;
+wire [23:1] sf_rom_addr;
+wire sf_sram_wr;
+reg         chk_cs;
+reg  [15:0] chk_data;
+reg       sram00_quirk, fmbusy_quirk, noram_quirk, pier_quirk, svp_quirk, schan_quirk;
+reg [3:0] eeprom_quirk;
+reg       realtec_quirk;
+reg [2:0] sf_quirk;
+reg [3:0] chk_quirk;
 
 sdram sdram
 (
 	.*,
 	.init(reset_sdram),
 	.clk(clk_ram),
+	.clk_capture(clk_ram_capture),
 
 	.addr0(cart_wr_addr),
-	.din0({cart_dl_data[7:0], cart_wr_addr0 ? cart_dl_data[7:0] : cart_dl_data[15:8]}),
+	.din0({cart_dl_data[7:0], cart_dl_data[15:8]}),
 	.dout0(),
 	.wrl0(1),
 	.wrh0(1),
@@ -107,12 +166,8 @@ sdram sdram
 	.ack2(rom2_ack)
 );
 
-reg        cart_wr_addr0;
-reg        rom_wr = 0;
-wire       rom_wrack;
 reg [24:1] rom_mask;
 reg [25:1] rom_sz;
-reg [26:0] cart_wr_addr;
 
 always @(posedge clk) begin
 	reg old_dl, old_reset;
@@ -129,23 +184,13 @@ always @(posedge clk) begin
 
 	if (cart_dl & cart_dl_wr) begin
 		cart_dl_wait <= 1;
-		cart_wr_addr0 <= cart_ms;
 		rom_wr <= ~rom_wr;
 		cart_wr_addr <= rom_sz;
 		rom_mask <= rom_mask | rom_sz[24:1];
 		rom_sz <= rom_sz + 1'd1;
 	end
 	else if(rom_wr == rom_wrack) begin
-		if(cart_wr_addr0) begin
-			cart_wr_addr0 <= 0;
-			rom_wr <= ~rom_wr;
-			cart_wr_addr <= rom_sz;
-			rom_mask <= rom_mask | rom_sz[24:1];
-			rom_sz <= rom_sz + 1'd1;
-		end
-		else begin
-			cart_dl_wait <= 0;
-		end
+		cart_dl_wait <= 0;
 	end
 end
 
@@ -155,18 +200,11 @@ end
 assign cart_dtack   = svp_cs | dtack_ext;
 assign cart_data_en = cart_oe & (cart_cs | svp_cs | data_en);
 
-reg data_en;
-always @(posedge clk_ram) data_en <= ms_rom_cs | ms_ram_cs | fm_det_cs | pier_eeprom_cs | cart_cs_ext | sf_cs | chk_cs;
+always @(posedge clk_ram) data_en <= pier_eeprom_cs | cart_cs_ext | sf_cs | chk_cs;
 
-wire rom_data_req = cart_cs | ms_rom_cs | cart_cs_ext;
+wire rom_data_req = cart_cs | cart_cs_ext;
 wire sdram_rd     = cart_oe;
 
-reg  [24:1] rom_addr;
-reg         rom_req;
-wire        rom_ack;
-wire [15:0] rom_data;
-reg         rom_rd;
-reg         dtack_ext;
 
 always @(posedge clk_ram) begin
 	reg rd_old, we_old;
@@ -184,14 +222,11 @@ always @(posedge clk_ram) begin
 	we_old <= rom_we;
 	rd_old <= sdram_rd & rom_data_req;
 	if((~rd_old & sdram_rd & rom_data_req) || (~we_old & rom_we)) begin
-		rom_addr <= (cart_ms ? ms_cart_addr : md_cart_addr) & rom_mask[24:1];
+		rom_addr <= md_cart_addr & rom_mask[24:1];
 		rom_req <= ~rom_req;
 		rom_rd <= sdram_rd;
 	end
 
-	if(ms_boot_cs)     cart_data <= ms_boot_data;
-	if(ms_ram_cs)      cart_data <= sram_q;
-	if(fm_det_cs)      cart_data <= fm_det_data;
 	if(md_sram_cs)     cart_data <= {sram_q,sram_q};
 	if(pier_prot_cs)   cart_data <= pier_prot_data;
 	if(pier_eeprom_cs) cart_data <= pier_eeprom_data;
@@ -202,18 +237,12 @@ always @(posedge clk_ram) begin
 	if(chk_cs)         cart_data <= chk_data;
 end
 
-wire [16:0] sram_addr;
-wire  [7:0] sram_di;
-wire  [7:0] sram_q;
-wire        sram_wren;
+logic [16:0] sram_addr; // FES: logic: only variables are assigned procedurally (Quartus Pro)
+logic  [7:0] sram_di;
+logic        sram_wren;
 
 always_comb begin
-	if(cart_ms) begin
-		sram_addr = {ms_ram_p & ~ms_addr[14], ms_addr[13:0]};
-		sram_di   = cart_data_wr[7:0];
-		sram_wren = cart_lwr & ms_ram_cs;
-	end
-	else if(pier_quirk) begin
+	if(pier_quirk) begin
 		sram_addr = m95_addr;
 		sram_di   = m95_di;
 		sram_wren = m95_rnw;
@@ -238,10 +267,10 @@ end
 reg [16:1] ram_rst_a;
 always @(posedge clk) ram_rst_a <= ram_rst_a + 1'd1;
 
-wire [15:0] sram2_addr;
-wire [15:0] sram2_di;
+logic [15:0] sram2_addr; // FES: logic, as above
+logic [15:0] sram2_di;
 wire [15:0] sram2_q;
-wire        sram2_wren;
+logic        sram2_wren;
 
 always_comb begin
 	if(cart_dl) begin
@@ -306,27 +335,18 @@ always @(posedge clk) begin
 	end
 end
 
-wire [24:1] md_cart_addr = realtec_quirk ? realtec_addr       :
+assign md_cart_addr = realtec_quirk ? realtec_addr       :
                            sf_quirk      ? sf_rom_addr        :
                            md_bank_use   ? {md_bank[cart_addr[21:19]], cart_addr[18:1]} :
                                            cart_addr - svp_dma;
 
 
 // SVP
-wire        svp_dma = svp_quirk & cart_dma;
-wire        svp_cs  = svp_quirk & ~svp_dtack_n;
+assign svp_dma = svp_quirk & cart_dma;
+assign svp_cs = svp_quirk & ~svp_dtack_n;
 
-wire [20:1] rom2_a;
-wire [15:0] rom2_data;
-wire        rom2_req;
-wire        rom2_ack;
 
-wire [15:0] svp_data;
-wire        svp_dtack_n;
 
-wire [15:0] svp_dram_a;
-wire [15:0] svp_dram_do;
-wire        svp_dram_we;
 
 reg svp_ce;
 always @(posedge clk) svp_ce <= ~reset & ~svp_ce;
@@ -358,11 +378,10 @@ SVP svp
 );
 
 // SRAM
-wire md_sram_cs = ~cart_ms && (cart_addr[23:21] == 1) && (md_bank_sram || (cart_addr >= rom_sz && ~&cart_addr[20:19])) && ~noram_quirk;
+assign md_sram_cs = (cart_addr[23:21] == 1) && (md_bank_sram || (cart_addr >= rom_sz && ~&cart_addr[20:19])) && ~noram_quirk;
 
 // EEPROM
-wire        md_eeprom_cs   = (eeprom_quirk[3:2] == 2'b01) ? (cart_addr[23:19] == 5'b00111) : (eeprom_quirk[2:0] && ((eeprom_bank & ~cart_addr[20]) || !eeprom_quirk[3]) && cart_addr[23:21] == 3'b001);
-wire [15:0] md_eeprom_data;
+assign md_eeprom_cs = (eeprom_quirk[3:2] == 2'b01) ? (cart_addr[23:19] == 5'b00111) : (eeprom_quirk[2:0] && ((eeprom_bank & ~cart_addr[20]) || !eeprom_quirk[3]) && cart_addr[23:21] == 3'b001);
 
 always_comb begin
 	md_eeprom_data = 0;
@@ -379,11 +398,7 @@ end
 reg         eeprom_sdai;
 wire        eeprom_sdao;
 reg         eeprom_scl;
-wire [14:0] eeprom_ram_a;
-wire  [7:0] eeprom_ram_d;
-wire        eeprom_ram_we;
 wire  [7:0] eeprom_ram_q;
-reg         eeprom_bank;
 always @(posedge clk) begin
 	if(reset || !eeprom_quirk) begin
 		eeprom_bank <= 0;
@@ -403,16 +418,15 @@ always @(posedge clk) begin
 	end
 end
 
-wire eeprom_sda = {eeprom_sdao & eeprom_sdai};
+assign eeprom_sda = {eeprom_sdao & eeprom_sdai};
 
 //                                        C01     C01     C02     C16      C65       C08      C04
 wire [12:0] eeprom_mask[8] = '{13'h00, 13'h7f, 13'h7f, 13'hff, 13'h7ff, 13'h1fff, 13'h3ff, 13'h1ff};
 
-EPPROM_24CXX e24cxx
+eeprom_24c e24cxx // FES: our own, in place of EEPROM_24CXX.sv
 (
 	.clk(clk),
 	.rst(reset),
-	.en(1),
 
 	.mode((eeprom_quirk[2:0] <= 3'b010) ? 2'd0 : (eeprom_quirk[2:0] == 3'b101) ? 2'd2 : 2'd1),
 	.mask(eeprom_mask[eeprom_quirk[2:0]]),
@@ -429,10 +443,6 @@ EPPROM_24CXX e24cxx
 
 
 // PIER EEPROM
-reg         ep_si, m95_so, ep_sck, ep_hold, ep_cs;
-wire  [7:0] m95_di, m95_q;
-wire [11:0] m95_addr;
-wire        m95_rnw;
 
 STM95XXX pier_eeprom
 (
@@ -450,8 +460,7 @@ STM95XXX pier_eeprom
 	.ram_RnW(m95_rnw)
 );
 
-wire pier_prot_cs = pier_quirk && (cart_addr == 'hAF3 || cart_addr == 'hAF4);
-reg [15:0] pier_prot_data;
+assign pier_prot_cs = pier_quirk && (cart_addr == 'hAF3 || cart_addr == 'hAF4);
 
 always @(posedge clk) begin
 	reg [3:0] pier_count;
@@ -470,20 +479,19 @@ always @(posedge clk) begin
 	end
 end
 
-wire pier_eeprom_cs = pier_quirk && cart_time && cart_addr[3:1] == 'h5;
-wire [15:0] pier_eeprom_data = {15'h7FFF, m95_so};
+assign pier_eeprom_cs = pier_quirk && cart_time && cart_addr[3:1] == 'h5;
+assign pier_eeprom_data = {15'h7FFF, m95_so};
 
 // Sega Channel, 4MB RAM used as ROM
-wire rom_we = (cart_lwr || cart_uwr) && !cart_addr[23:22] && ~rom_prot;
+assign rom_we = (cart_lwr || cart_uwr) && !cart_addr[23:22] && ~rom_prot;
 
-reg rom_prot;
 always @(posedge clk) begin
 	if(reset) rom_prot <= 1;
 	else if(schan_quirk && cart_lwr && cart_time && cart_addr[7:1] == 7'b1111000) rom_prot <= cart_data_wr[0];
 end
 
 //JCART multitap
-wire   jcart_cs = ~cart_ms && jcart_en && (cart_addr == 'h1C7FFF || cart_addr == 'h1FFFFF) && cart_addr >= rom_sz;
+assign jcart_cs = jcart_en && (cart_addr == 'h1C7FFF || cart_addr == 'h1FFFFF) && cart_addr >= rom_sz;
 
 always @(posedge clk) begin
 	if(reset) jcart_th <= 1;
@@ -491,7 +499,7 @@ always @(posedge clk) begin
 end
 
 // MK3U Trilogy 10MB version (13MB isn't compatible with real HW!)
-wire cart_cs_ext = ~cart_ms && (cart_addr[23:22] && cart_addr[23:20]<'hA) && (cart_addr < rom_sz);
+assign cart_cs_ext = (cart_addr[23:22] && cart_addr[23:20]<'hA) && (cart_addr < rom_sz);
 
 // Realtec
 reg [21:17] realtec_bank;
@@ -523,11 +531,11 @@ always @(posedge clk) begin
 	end
 end
 
-wire [23:1] realtec_addr = realtec_boot ? {11'b00000111111,cart_addr[12:1]} : {2'b00,(cart_addr[21:17] & realtec_mask) + realtec_bank,cart_addr[16:1]};
+assign realtec_addr = realtec_boot ? {11'b00000111111,cart_addr[12:1]} : {2'b00,(cart_addr[21:17] & realtec_mask) + realtec_bank,cart_addr[16:1]};
 
 //SF-001,SF-002,SF-004 mappers
-wire        sf_cs     = sf_quirk && (sf_sram_en | cart_time);
-wire [15:0] sf_data   = cart_time ? (sf_quirk[1:0] == 2'd3 ? sf004_do : 16'h0000) : {8'hff,sram_q};
+assign sf_cs = sf_quirk && (sf_sram_en | cart_time);
+assign sf_data = cart_time ? (sf_quirk[1:0] == 2'd3 ? sf004_do : 16'h0000) : {8'hff,sram_q};
 
 reg   [7:0] sf001_bank_reg;
 reg   [7:0] sf002_bank_reg;
@@ -573,21 +581,19 @@ wire        sf002_sram_en = (cart_addr[23:18] == 6'b001111);
 						
 wire [23:1] sf004_rom_a   = (cart_addr[23:16] < 8'h14 && sf004_bank_reg[6]) ? {3'b000,sf004_first_page + cart_addr[20:18],cart_addr[17:1]} : {3'b000,sf004_first_page,cart_addr[17:1]};
 wire        sf004_sram_en = (cart_addr[23:20] == 2 && sf004_sram_reg);
-wire [15:0] sf004_do      = {8'hff,1'b0,sf004_first_page,4'b0000};
+assign sf004_do = {8'hff,1'b0,sf004_first_page,4'b0000};
 
-wire        sf_sram_en    = sf_quirk[1:0] == 1 ? sf001_sram_en :
+assign sf_sram_en = sf_quirk[1:0] == 1 ? sf001_sram_en :
                             sf_quirk[1:0] == 2 ? sf002_sram_en : 
                                                  sf004_sram_en;
 
-wire [23:1] sf_rom_addr   = sf_quirk[1:0] == 1 ? sf001_rom_a : 
+assign sf_rom_addr = sf_quirk[1:0] == 1 ? sf001_rom_a : 
                             sf_quirk[1:0] == 2 ? sf002_rom_a : 
                                                  sf004_rom_a;
 
-wire        sf_sram_wr    = sf_sram_en & cart_lwr;
+assign sf_sram_wr = sf_sram_en & cart_lwr;
 
 //Simple check
-reg         chk_cs;
-reg  [15:0] chk_data;
 
 always @(posedge clk) begin
 	chk_cs <= 0;
@@ -613,183 +619,17 @@ always @(posedge clk) begin
 	endcase
 end
 
-//---------------------- MS cart ---------------------------------------
-
-wire [15:0] ms_addr = cart_addr[16:1];
-wire        mreq_n  = cart_addr[18];
-wire        iorq_n  = cart_addr[19];
-
-wire [7:0] ms_boot_data;
-spram #(14,8,"rtl/mboot.mif") boot_rom
-(
-	.clock(clk),
-	.address(ms_addr[13:0]),
-	.q(ms_boot_data)
-);
-
-reg boot_en;
-always @(posedge clk) begin
-	if(reset) boot_en <= 1;
-	else if(cart_lwr && ~iorq_n && !ms_addr[7:6] && !ms_addr[0]) boot_en <= 0;
-end
-
-wire ms_boot_cs = !ms_addr[15:14] && boot_en && cart_ms;
-
-wire ms_ram_cs = cart_ms && ~mreq_n && ms_addr[15] && (ms_ram_e[ms_addr[14]] || ((ms_addr[14:13]==1) && ms_ram_c));
-wire ms_rom_cs = cart_ms && ~mreq_n && ~&ms_addr[15:14];
-
-reg mapper_codies;
-reg mapper_msx;
-always @(posedge clk) if(cart_dl && !cart_dl_addr && cart_dl_wr) mapper_msx <= (cart_dl_data == 16'h4241);
-
-reg [15:0] last_read_addr;
-wire ms_addr_eq_prev = (ms_addr == last_read_addr);
-always @(posedge clk) begin
-	if (cart_oe && ~mreq_n) begin
-		last_read_addr <= ms_addr;
-	end
-end
-
-reg  [7:0] ms_bank[4];
-reg  [7:0] ms_cfg;
-wire [1:0] ms_ram_e = ms_cfg[4:3];
-wire       ms_ram_p = ms_cfg[2];
-reg        ms_ram_c;
-
-always @(posedge clk) begin
-	reg lock_mapper_B, mapper_codies_lock;
-
-	if (reset) begin
-		ms_bank   <= '{0,1,2,3};
-		ms_cfg    <= 0;
-		ms_ram_c  <= 0;
-		lock_mapper_B <= 0;
-		mapper_codies <= 0;
-		mapper_codies_lock <= 0;
-	end
-	else if(cart_lwr && ~mreq_n && rom_mask[24:16]) begin
-		if(mapper_msx) begin
-			if(!ms_addr[15:2]) ms_bank[ms_addr[1:0]] <= cart_data_wr[7:0];
-		end
-		else begin
-			if(&ms_addr[15:2]) begin
-				mapper_codies <= 0;
-				if(!ms_addr[1:0]) ms_cfg <= cart_data_wr[7:0];
-				else ms_bank[ms_addr[1:0]-1'd1] <= cart_data_wr[7:0];
-			end
-			if(~ms_ram_e[0]) begin
-				case(ms_addr)
-					'h0000: 
-						if(lock_mapper_B) begin
-							ms_bank[0] <= cart_data_wr[7:0];  
-							if(cart_data_wr[7:0] && ~mapper_codies_lock) begin
-								if(ms_bank[1] == 1) mapper_codies <= 1;
-								mapper_codies_lock <= 1;
-							end
-						end
-					'h4000:
-						begin
-							if (~ms_addr_eq_prev) begin // Ignore LDIR write
-								ms_bank[1] <= cart_data_wr[6:0];
-								ms_ram_c <= cart_data_wr[7];
-								lock_mapper_B <= 1;
-							end
-						end
-					'h8000:
-						begin
-							if (~ms_addr_eq_prev) begin
-								ms_bank[2] <= cart_data_wr[7:0];
-								lock_mapper_B <= 1;
-							end
-						end
-					// Korean mapper (Sangokushi 3, Dodgeball King)
-					'hA000:
-						begin
-							if(~ms_addr_eq_prev & ~mapper_codies) ms_bank[2] <= cart_data_wr[7:0];
-						end
-				endcase
-			end
-		end
-	end
-end
-
-wire [21:0] ms_cart_addr;
-always_comb begin
-	ms_cart_addr = ms_addr;
-	
-	if(rom_mask[24:16]) begin
-		if(mapper_msx) begin
-			case(ms_addr[15:13])
-				2,3,4,5: ms_cart_addr[20:13] = ms_bank[ms_addr[14:13] - 2'd2];
-				default:;
-			endcase
-		end
-		else begin
-			ms_cart_addr[21:14] = (ms_addr[15:10] || mapper_codies) ? ms_bank[ms_addr[15:14]] : 8'd0;
-		end
-	end
-end
-
-// FM
-
-wire fm_reset = reset | ~fm_en | ~cart_ms;
-
-reg ce_fm;
-always @(posedge clk) begin
-	reg [3:0] cnt;
-	
-	cnt <= cnt + 1'd1;
-	if(cnt == 14) cnt <= 0;
-	ce_fm <= !cnt;
-end
-
-reg [7:0] fm_d;
-reg       fm_a;
-always @(posedge clk) begin
-	if(fm_reset) begin
-		fm_d <= 0;
-		fm_a <= 0;
-	end
-	else if(cart_ms && cart_lwr && ~iorq_n && ms_addr[7:1] == 7'b1111000) begin
-		fm_d <= cart_data_wr[7:0];
-		fm_a <= ms_addr[0];
-	end
-end
-
-opll fm
-(
-	.xin(clk),
-	.xena(ce_fm),
-	.d(fm_d),
-	.a(fm_a),
-	.cs_n(0),
-	.we_n(0),
-	.ic_n(~fm_reset),
-	.mixout(fm_audio)
-);
-
-wire fm_det_cs = cart_ms && fm_en && ~iorq_n && ms_addr[7:0] == 8'hF2;
-
-reg [7:0] fm_det_data;
-always @(posedge clk) begin
-	if(fm_reset) fm_det_data <= 8'hFF;
-	else if(cart_lwr & fm_det_cs) fm_det_data[2:0] <= cart_data_wr[2:0];
-end
-
 //---------------------- Cart detect ---------------------------------------
 
-reg       sram00_quirk, fmbusy_quirk, noram_quirk, pier_quirk, svp_quirk, schan_quirk;
-reg [3:0] eeprom_quirk;
-reg       realtec_quirk;
-reg [2:0] sf_quirk;
-reg [3:0] chk_quirk;
+
+// FES: at module scope, where Quartus Pro keeps their initial values (Warning 16754).
+reg [15:0] crc = 0;
+reg [15:0] crc_real = 0;
+reg [31:0] realtec_id = 0;
+reg [31:0] sp = 0;
 
 always @(posedge clk) begin
 	reg [87:0] cart_id;
-	reg [15:0] crc = 0;
-	reg [15:0] crc_real = 0;
-	reg [31:0] realtec_id = 0;
-	reg [31:0] sp = 0;
 	reg old_dl;
 	old_dl <= cart_dl;
 
@@ -801,7 +641,7 @@ always @(posedge clk) begin
 		crc <= 0;
 	end
 
-	if(cart_dl_wr & cart_dl & ~cart_ms) begin
+	if(cart_dl_wr & cart_dl) begin
 		if(cart_dl_addr == 'h000) sp[31:16] <= {cart_dl_data[7:0],cart_dl_data[15:8]};
 		if(cart_dl_addr == 'h002) sp[15:00] <= {cart_dl_data[7:0],cart_dl_data[15:8]};
 		if(cart_dl_addr == 'h180) cart_id[87:72] <= {cart_dl_data[7:0],cart_dl_data[15:8]};

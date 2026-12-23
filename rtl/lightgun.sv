@@ -23,12 +23,16 @@ module lightgun
 	input  [7:0] SENSOR_DELAY,
 	
 	output [2:0] TARGET,
-	output       SENSOR,
-	output       BTN_A,
-	output       BTN_B,
-	output       BTN_C,
-	output       BTN_START
+	output logic SENSOR,
+	output logic BTN_A,
+	output logic BTN_B,
+	output logic BTN_C,
+	output logic BTN_START
 );
+
+// FES: declared before their first use. Quartus Pro makes an implicit net of a
+// name used before its declaration (Warnings 16746, 16788).
+reg offscreen = 0, draw = 0;
 
 assign TARGET  = { 2'd0, ~offscreen & draw};
 
@@ -41,7 +45,6 @@ wire [9:0] new_y = {lg_y[8],lg_y} - {{2{MOUSE[5]}},MOUSE[23:16]};
 wire [8:0] j_x = {~JOY_X[7], JOY_X[6:0]};
 wire [8:0] j_y = {~JOY_Y[7], JOY_Y[6:0]};
 
-reg offscreen = 0, draw = 0;
 always @(posedge CLK) begin
 	reg old_pix, old_hde, old_vde, old_ms;
 	reg [9:0] hcnt;

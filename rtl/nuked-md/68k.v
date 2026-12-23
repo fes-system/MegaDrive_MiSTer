@@ -633,8 +633,8 @@ module m68kcpu
 	reg [67:0] w529;
 	//reg [271:0] ucode[0:33];
 	//reg [271:0] ncode[0:83];
-	(* ramstyle = "M10K" *) reg [271:0] ucode[0:63];
-	(* ramstyle = "M10K" *) reg [271:0] ncode[0:255];
+	(* ramstyle = "M20K" *) reg [271:0] ucode[0:63]; // FES: Agilex 5's block RAM
+	(* ramstyle = "M20K" *) reg [271:0] ncode[0:255];
 	reg [15:0] w530;
 	wire [170:0] a0_pla;
 	reg [164:20] a0_pla_mem;
@@ -1184,8 +1184,8 @@ module m68kcpu
 	
 	initial
 	begin
-		$readmemb("68k_ucode.txt", ucode);
-		$readmemb("68k_ncode.txt", ncode);
+		$readmemb("rtl/nuked-md/68k_ucode.mem", ucode); // FES: named from the project folder
+		$readmemb("rtl/nuked-md/68k_ncode.mem", ncode);
 		
 		w259[0] = 4'h0;
 		w259[1] = 4'h0;

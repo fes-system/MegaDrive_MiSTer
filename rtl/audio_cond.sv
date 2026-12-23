@@ -33,11 +33,14 @@ module audio_cond
 	input   [9:0] MOL_2612,
 	input   [9:0] MOR_2612,
 	input  [15:0] PSG,
-	input  [13:0] sms_fm_audio,
 
 	output [15:0] AUDIO_L,
 	output [15:0] AUDIO_R
 );
+
+// FES: declared before their first use. Quartus Pro makes an implicit net of a
+// name used before its declaration (Warnings 16746, 16788).
+wire [15:0] psg;
 
 reg  [15:0] md_fm_l, md_fm_r;
 always @(posedge clk) begin
@@ -132,17 +135,14 @@ psg_iir
 	.output_l(psg)
 );
 
-wire [15:0] psg;
 
 reg [15:0] pre_lpf_l,pre_lpf_r;
 always @(posedge clk) begin
-	reg [15:0] sms_fm;
 	reg [15:0] al,ar;
 
-	sms_fm <= ^sms_fm_audio[13:12] ? {{2{sms_fm_audio[13]}}, {12{sms_fm_audio[12]}}, 2'b00} : {sms_fm_audio[12],sms_fm_audio[12:0], 2'b00};
-
-	al <= ((lpf_mode == 1) ? md_fm_lpf_l : md_fm_l) + sms_fm + ((lpf_mode == 3) ? psg_amp : psg);
-	ar <= ((lpf_mode == 1) ? md_fm_lpf_r : md_fm_r) + sms_fm + ((lpf_mode == 3) ? psg_amp : psg);
+	// FES: no Master System FM
+	al <= ((lpf_mode == 1) ? md_fm_lpf_l : md_fm_l) + ((lpf_mode == 3) ? psg_amp : psg);
+	ar <= ((lpf_mode == 1) ? md_fm_lpf_r : md_fm_r) + ((lpf_mode == 3) ? psg_amp : psg);
 
 	pre_lpf_l <= ^al[15:14] ? {al[15],{15{al[14]}}} : {al[14:0], 1'b0};
 	pre_lpf_r <= ^ar[15:14] ? {ar[15],{15{ar[14]}}} : {ar[14:0], 1'b0};

@@ -1,0 +1,313 @@
+{
+  "expression": "BSD-3-Clause AND GPL-2.0-or-later AND GPL-3.0-or-later AND MIT",
+  "files": [
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2023 Alexey Melnikov"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "MegaDrive.sv"
+    },
+    {
+      "basis": "override: no header; the same file is in MiSTer-devel/SNES_MiSTer, whose LICENSE at the root is GPL-3.0",
+      "copyright": [],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/CEGen.vhd"
+    },
+    {
+      "basis": "override: no header; the same file is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0",
+      "copyright": [],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/EEPROM_STM95.sv"
+    },
+    {
+      "basis": "override: no header; the same file is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0",
+      "copyright": [],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/SVP/SSP160x.vhd"
+    },
+    {
+      "basis": "override: no header; the same file is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0",
+      "copyright": [],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/SVP/SSP160x_PKG.vhd"
+    },
+    {
+      "basis": "override: no header; the same file but for one later fix is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0",
+      "copyright": [],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/SVP/SVP.vhd"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2026 the FES contributors"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/SVP/mlab.vhd"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2023 Alexey Melnikov"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/audio_cond.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2019 Gregory Hogan (Soltan_G42)"
+      ],
+      "license": "MIT",
+      "path": "rtl/audio_iir_filter.v"
+    },
+    {
+      "basis": "override: no header; taken from fes-system/SNES_MiSTer's rtl/bram.vhd (upstream MiSTer-devel/SNES_MiSTer, whose LICENSE at the root is GPL-3.0) with byte enables added",
+      "copyright": [],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/bram.vhd"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2023 Alexey Melnikov"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/cartridge.sv"
+    },
+    {
+      "basis": "override: no header; the same file is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0",
+      "copyright": [],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/cofi.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2026 the FES contributors"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/eeprom_24c.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2019-2023 Alexey Melnikov"
+      ],
+      "license": "BSD-3-Clause",
+      "path": "rtl/fourway.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2019 Gregory Hogan (Soltan_G42)"
+      ],
+      "license": "MIT",
+      "path": "rtl/genesis_lpf.v"
+    },
+    {
+      "basis": "override: no header; the same file is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0",
+      "copyright": [],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/lightgun.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2023 Alexey Melnikov"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/md_io.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2022-2023 nukeykt"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/68k.v"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2023 nukeykt"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/fc1004.v"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2023 nukeykt"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/md_board.v"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2023 nukeykt"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/tmss.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/vram.v"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2023 nukeykt"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym3438.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym3438_ch.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym3438_detune.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym3438_eg.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym3438_fsm.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym3438_io.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym3438_lfo.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym3438_op.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym3438_pg.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym3438_prescaler.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym3438_regs.v"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2023 nukeykt"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym6045.v"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2023 nukeykt"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym6046.v"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2023 nukeykt"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym7101.v"
+    },
+    {
+      "basis": "override: Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/ym_lib.v"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2022-2023 nukeykt"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/z80.v"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2023 Alexey Melnikov"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/pad_io.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2018 Sorgelig"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/sdram.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2019-2023 Alexey Melnikov"
+      ],
+      "license": "BSD-3-Clause",
+      "path": "rtl/teamplayer.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2023 Alexey Melnikov"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/video_cond.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2026 the FES contributors"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/vram_ip.sv"
+    }
+  ],
+  "format": 1,
+  "problems": [],
+  "project": "MegaDrive",
+  "root_licence_files": []
+}

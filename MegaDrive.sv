@@ -22,25 +22,57 @@ module emu
 	`include "sys/emu_ports.vh"
 );
 
+// FES: declared before their first use. Quartus Pro makes an implicit net of a
+// name used before its declaration (Warnings 16746, 16788).
+wire [63:0] reconfig_to_pll;
+wire [63:0] reconfig_from_pll;
+wire [1:0] gun_mode;
+wire cart_download;
+reg     osd_btn = 0;
+wire        cart_cs, cart_oe, cart_lwr, cart_uwr, cart_time, cart_dma;
+reg         dma_68k_req;
+reg         dma_z80_req;
+wire        dma_z80_ack;
+wire        res_z80;
+wire        VCLK, ZCLK;
+wire        VCLK_next, ZCLK_next;
+reg tmss_enable = 0;
+reg tmss_loaded = 0;
+wire        ym2612_quirk;
+reg new_vmode = 0;
+reg  [1:0] region = 1;      // 0 JP, 1 US, 2 EU
+reg        region_pal = 0;  // region 2, and the PLL's setting
+reg        region_wait = 0;
+reg cart_hdr_ready = 0;
+reg hdr_j=0,hdr_u=0,hdr_e=0;
+wire [15:0] jcart_data;
+wire        jcart_th;
+wire [2:0] lg_target;
+wire       lg_sensor;
+wire       lg_a;
+wire       lg_b;
+wire       lg_c;
+wire       lg_start;
+wire snac_port1;
+wire snac_port2;
+reg bk_ena = 0;
+reg sav_pending = 0;
+wire bk_change;
+reg  bk_loading = 0;
+reg  bk_state   = 0;
+
 assign ADC_BUS  = 'Z;
 assign {UART_RTS, UART_TXD, UART_DTR} = 0;
-assign BUTTONS   = osd_btn;
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
-// DDRAM driven by mdp_audio for CDDA PCM streaming
+
+// FES: no MD+ (CD audio streamed through DDRAM), so DDRAM is unused.
+assign {DDRAM_CLK, DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_DIN, DDRAM_BE, DDRAM_RD, DDRAM_WE} = '0;
 
 assign LED_DISK  = 0;
 assign LED_POWER = 0;
 
-// MD+ debug: sticky latch — LED stays on after first MD+ command received
-reg mdp_cmd_seen;
-always @(posedge clk_sys) begin
-	if (sys_reset)
-		mdp_cmd_seen <= 0;
-	else if (mdp_track_request | mdp_stop_request | mdp_resume_request)
-		mdp_cmd_seen <= 1;
-end
-
-assign LED_USER  = cart_download | sav_pending | mdp_cmd_seen;
+assign LED_USER  = cart_download | sav_pending;
+assign BUTTONS   = osd_btn;
 
 assign VGA_SCALER= 0;
 assign VGA_DISABLE = 0;
@@ -50,34 +82,11 @@ assign HDMI_FREEZE = 0;
 assign HDMI_BLACKOUT = 0;
 assign HDMI_BOB_DEINT = 0;
 
-wire  [1:0] ar = status[49:48];
-
-wire       vcrop_en = status[34];
-wire [3:0] vcopt    = status[53:50];
-reg        en216p;
-reg  [4:0] voff;
-always @(posedge CLK_VIDEO) begin
-	en216p <= ((HDMI_WIDTH == 1920) && (HDMI_HEIGHT == 1080) && !forced_scandoubler && !scale);
-	voff <= (vcopt < 6) ? {vcopt,1'b0} : ({vcopt,1'b0} - 5'd24);
-end
-
-wire vga_de;
-video_freak video_freak
-(
-	.*,
-	.VGA_DE_IN(vga_de),
-	.ARX((!ar) ? arx : (ar - 1'd1)),
-	.ARY((!ar) ? ary : 12'd0),
-	.CROP_SIZE((en216p & vcrop_en) ? 10'd216 : 10'd0),
-	.CROP_OFF(voff),
-	.SCALE(status[55:54])
-);
-
 `include "build_id.v"
 localparam CONF_STR = {
-	"MegaDrive;UART31250,MIDI;",
+	"MegaDrive;;", // FES: no UART: nothing in the core drives it
 	"FS1,BINGENMD ;",
-	"FS2,SMS;",
+	// FES: no Master System mode (its FM chip is not under a free licence)
 	"-;",
 	"O[7:6],Region,JP,US,EU;",
 	"O[9:8],Auto Region,Header,File Ext,Disabled;",
@@ -85,20 +94,14 @@ localparam CONF_STR = {
 	"d7O[12],TMSS,Disabled,Enabled;",
 	
 	"-;",
-	"C,Cheats;",
-	"H1O[24],Cheats Enabled,Yes,No;",
-	"-;",
+	// FES: no cheats (upstream's cheat engine states no licence)
 	"O[13],Autosave,Off,On;",
 	"H6D0R[16],Load Backup RAM;",
 	"H6D0R[17],Save Backup RAM;",
 	"-;",
 
 	"P1,Audio & Video;",
-	"P1O[49:48],Aspect Ratio,Original,Full Screen,[ARC1],[ARC2];",
-	"P1O[3:1],Scandoubler Fx,None,HQ2x,CRT 25%,CRT 50%,CRT 75%;",
-	"d5P1O[34],Vertical Crop,Disabled,216p(5x);",
-	"d5P1O[53:50],Crop Offset,0,2,4,8,10,12,-12,-10,-8,-6,-4,-2;",
-	"P1O[55:54],Scale,Normal,V-Integer,Narrower HV-Integer,Wider HV-Integer;",
+	"P1O[49:48],Aspect Ratio,Original,Full Screen;", // FES: no ARC, scandoubler, crop or scale: FES places the picture
 	"P1-;",
 	"P1O[30],320x224 Aspect,Original,Corrected;",
 	"P1O[29],Border,No,Yes;",
@@ -107,7 +110,6 @@ localparam CONF_STR = {
 	"P1-;",
 	"P1O[15:14],Audio Filter,Model 1,Model 2,Minimal,No Filter;",
 	"P1O[11],FM Chip,YM2612,YM3438;",
-	"P1O[60],SMS FM Chip,Enabled,Disabled;",
 	"P1O[58:57],Stereo Mix,None,25%,50%,100%;",
 
 	"P2,Input;",
@@ -118,8 +120,6 @@ localparam CONF_STR = {
 	"P2-;",
 	"P2O[19:18],Mouse,None,Port1,Port2;",
 	"P2O[20],Mouse Flip Y,No,Yes;",
-	"P2-;",
-	"P2O[22:21],Keyboard,None,Port1,Port2;",
 	"P2-;",
 	"P2O[41:40],Gun Control,Disabled,Joy1,Joy2,Mouse;",
 	"D4P2O[42],Gun Fire,Joy,Mouse;",
@@ -138,7 +138,7 @@ localparam CONF_STR = {
 
 ///////////////////////////////////////////////////
 
-wire clk_53m, clk_107m, clk_53m_v, pll_locked;
+wire clk_53m, clk_107m, clk_53m_v, clk_107m_cap, pll_locked;
 
 pll pll
 (
@@ -147,15 +147,14 @@ pll pll
 	.outclk_0(clk_53m),
 	.outclk_1(clk_107m),
 	.outclk_2(clk_53m_v),
+	.outclk_3(clk_107m_cap), // FES: the SDRAM read capture clock
 	.reconfig_to_pll(reconfig_to_pll),
 	.reconfig_from_pll(reconfig_from_pll),
 	.locked(pll_locked)
 );
 
-wire [63:0] reconfig_to_pll;
-wire [63:0] reconfig_from_pll;
 wire        cfg_waitrequest;
-reg         cfg_write;
+reg         cfg_write = 0;
 reg   [5:0] cfg_address;
 reg  [31:0] cfg_data;
 
@@ -173,40 +172,46 @@ pll_cfg pll_cfg
 	.reconfig_from_pll(reconfig_from_pll)
 );
 
+// FES: the PLL changes between its NTSC and PAL settings only while a cartridge
+// is loading (see REGION below), when nothing else uses the clocks it stops.
+// tune_req asks for region_pal's setting; tune_ack follows it once the PLL has
+// locked again. pll_cfg holds waitrequest on the start write until then.
+reg       tune_req = 0;
+reg       tune_ack = 0;
+reg       pald = 0, pald2 = 0;
+reg       tune_req_d = 0, tune_req_d2 = 0;
+reg       lock_d = 0, lock_d2 = 0;
+reg [1:0] cfg_state = 0;
+
 always @(posedge CLK_50M) begin
-	reg pald = 0, pald2 = 0;
-	reg [2:0] state = 0;
-	reg pal_r;
+	pald        <= region_pal;
+	pald2       <= pald;
+	tune_req_d  <= tune_req;
+	tune_req_d2 <= tune_req_d;
+	lock_d      <= pll_locked;
+	lock_d2     <= lock_d;
 
-	pald <= PAL;
-	pald2 <= pald;
-
-	cfg_write <= 0;
-	if(pald2 == pald && pald2 != pal_r) begin
-		state <= 1;
-		pal_r <= pald2;
-	end
-
-	if(!cfg_waitrequest) begin
-		if(state) state<=state+1'd1;
-		case(state)
-			1: begin
-					cfg_address <= 0;
-					cfg_data <= 0;
-					cfg_write <= 1;
-				end
-			5: begin
-					cfg_address <= 7;
-					cfg_data <= pal_r ? 2201376125 : 2537930535;
-					cfg_write <= 1;
-				end
-			7: begin
-					cfg_address <= 2;
-					cfg_data <= 0;
-					cfg_write <= 1;
-				end
-		endcase
-	end
+	case(cfg_state)
+		0: if(tune_req_d2 != tune_ack) begin
+				cfg_address <= 7;
+				cfg_data <= pald2 ? 2201376125 : 2537930535;
+				cfg_write <= 1;
+				cfg_state <= 1;
+			end
+		1: begin
+				cfg_address <= 2;
+				cfg_data <= 0;
+				cfg_state <= 2;
+			end
+		2: if(!cfg_waitrequest) begin
+				cfg_write <= 0;
+				cfg_state <= 3;
+			end
+		3: if(lock_d2) begin
+				tune_ack <= tune_req_d2;
+				cfg_state <= 0;
+			end
+	endcase
 end
 
 wire clk_sys     = clk_53m;
@@ -239,16 +244,7 @@ wire        img_mounted;
 wire        img_readonly;
 wire [63:0] img_size;
 
-wire        forced_scandoubler;
-wire [10:0] ps2_key;
-wire [2:0]  ps2_kbd_led_status;
-wire [2:0]  ps2_kbd_led_use = 3'b111;
 wire [24:0] ps2_mouse;
-
-wire [21:0] gamma_bus;
-wire [15:0] sdram_sz;
-
-wire [35:0] EXT_BUS;
 
 hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 (
@@ -264,20 +260,17 @@ hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 	.joystick_l_analog_1({joy1_y, joy1_x}),
 
 	.buttons(buttons),
-	.forced_scandoubler(forced_scandoubler),
 	.new_vmode(new_vmode),
 
 	.status(status),
-	.status_in({status[127:8],region_req,status[5:0]}),
-	.status_set(region_set),
-	.status_menumask({tmss_loaded,status[13],en216p,!gun_mode,1'b0,status[8],~gg_available,~bk_ena}),
+	.status_menumask({tmss_loaded,status[13],1'b0,!gun_mode,1'b0,status[8],1'b0,~bk_ena}), // FES: no crop or cheats, and the region is no longer written back
 
 	.ioctl_download(ioctl_download),
 	.ioctl_index(ioctl_index),
 	.ioctl_wr(ioctl_wr),
 	.ioctl_addr(ioctl_addr),
 	.ioctl_dout(ioctl_data),
-	.ioctl_wait(ioctl_wait),
+	.ioctl_wait(ioctl_wait | region_wait), // FES
 
 	.sd_lba('{sd_lba}),
 	.sd_rd(sd_rd),
@@ -291,41 +284,21 @@ hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 	.img_readonly(img_readonly),
 	.img_size(img_size),
 
-	.gamma_bus(gamma_bus),
-	.sdram_sz(sdram_sz),
-
-	.ps2_key(ps2_key),
-	.ps2_kbd_led_status(ps2_kbd_led_status),
-	.ps2_kbd_led_use(ps2_kbd_led_use),
-	.ps2_mouse(ps2_mouse),
-
-	.EXT_BUS(EXT_BUS)
+	.ps2_mouse(ps2_mouse)
 );
 
-wire [1:0] gun_mode = status[41:40];
+assign gun_mode = status[41:40];
 wire       gun_btn_mode = status[42];
 
-wire cart_download = ioctl_download & (ioctl_index[4:0] == 1 || ioctl_index[4:0] == 2);
-wire code_download = ioctl_download & &ioctl_index;
+assign cart_download = ioctl_download & (ioctl_index[4:0] == 1);
 wire tmss_download = ioctl_download & !ioctl_index;
 
-reg cart_ms;
+// FES: from here on, registers with an initial value are at module scope:
+// Quartus Pro loads one declared in an always block on every clock (Warning 16754).
+integer timeout = 0;
+reg     has_bootrom = 0;
+reg     last_rst = 0;
 always @(posedge clk_sys) begin
-	reg old_download;
-	
-	old_download <= cart_download;
-	if(~old_download & cart_download) begin
-		if(ioctl_index[4:0] == 2) cart_ms <= 1;
-		if(ioctl_index[4:0] == 1) cart_ms <= 0;
-	end
-end
-
-reg osd_btn = 0;
-always @(posedge clk_sys) begin
-	integer timeout = 0;
-	reg     has_bootrom = 0;
-	reg     last_rst = 0;
-
 	if (RESET) last_rst <= 0;
 	if (status[0]) last_rst <= 1;
 
@@ -342,17 +315,16 @@ end
 
 ///////////////////////////////////////////////////
 
-wire reset   = status[0] | buttons[1] | region_set_rst;
+wire reset   = status[0] | buttons[1];
 wire loading = cart_download | bk_loading | RESET;
 
 reg        btn_reset;
 reg        md_reset;
 reg        s_reset;
 reg [15:1] ram_rst_a;
+reg  [4:0] cnt = 0;
+reg        old_reset = 0;
 always @(posedge clk_md) begin
-	reg [4:0] cnt = 0;
-	reg old_reset = 0;
-	
 	ram_rst_a <= ram_rst_a + 1'd1;
 	if(&ram_rst_a & ~&cnt) cnt <= cnt + 1'd1;
 
@@ -407,37 +379,15 @@ end
 
 ///////////////////////////////////////////////////
 
-wire        PAL = status[7];
-wire        JAP = !status[7:6];
+wire        PAL = region_pal;
+wire        JAP = !region;
 
 wire [23:1] cart_addr;
-wire        cart_cs, cart_oe, cart_lwr, cart_uwr, cart_time, cart_dma;
 wire [15:0] cart_data_wr;
 
-// Cartridge module outputs (before MD+ overlay mux)
-wire [15:0] cart_data_rom;
-wire        cart_data_en_rom;
-wire        cart_dtack_rom;
-
-// MD+ overlay outputs
-wire        mdp_data_en;
-wire [15:0] mdp_data_out;
-wire        mdp_dtack;
-wire        mdp_active;
-wire [15:0] mdp_last_cmd;
-wire        mdp_track_request;
-wire  [7:0] mdp_track_num;
-wire        mdp_track_loop;
-wire        mdp_stop_request;
-wire  [7:0] mdp_fade_sectors;
-wire        mdp_resume_request;
-wire  [7:0] mdp_volume;
-wire        mdp_volume_request;
-
-// Muxed cart signals: MD+ overlay takes priority when active
-wire [15:0] cart_data    = mdp_data_en ? mdp_data_out : cart_data_rom;
-wire        cart_data_en = mdp_data_en | cart_data_en_rom;
-wire        cart_dtack   = mdp_dtack   | cart_dtack_rom;
+wire [15:0] cart_data;
+wire        cart_data_en;
+wire        cart_dtack;
 
 wire        vdp_hclk1;
 wire        vdp_de_h;
@@ -473,13 +423,10 @@ wire [15:0] m68k_bus_do;
 wire [15:0] z80_addr;
 wire  [7:0] z80_bus_do;
 
-reg         dma_68k_req;
-reg         dma_z80_req;
-wire        dma_z80_ack;
-wire        res_z80;
+reg [15:0] m68k_data;
+reg  [7:0] z80_data;
 
-wire        VCLK, ZCLK;
-wire        VCLK_next, ZCLK_next;
+
 
 md_board md_board
 (
@@ -520,7 +467,7 @@ md_board md_board
 	.ext_ZCLK_i(zclk_r),
 
 	// cart
-	.M3(~cart_ms),
+	.M3(1'b1), // FES: no Master System mode
 	.cart_address(cart_addr),
 	.cart_data(cart_data),
 	.cart_data_en(cart_data_en),
@@ -610,34 +557,31 @@ dpram #(13,8) ram_z80k
 	.data_b(8'hC7) // reset instruction to fix Titan 2 bug
 );
 
-dpram_difclk #(10,16,10,16) rom_tmss
+dpram #(10,16) rom_tmss // FES: both ports on clk_md, twice clk_sys from the same PLL: each word is written twice
 (
-	.clock_a(clk_md),
+	.clock(clk_md),
+
 	.address_a(tmss_address),
 	.q_a(tmss_data),
 
-	.clock_b(clk_sys),
 	.address_b(ioctl_addr[10:1]),
 	.wren_b(ioctl_wr && tmss_download && !ioctl_addr[24:11]),
 	.data_b({ioctl_data[7:0],ioctl_data[15:8]})
 );
 
-reg tmss_enable = 0;
-reg tmss_loaded = 0;
 always @(posedge clk_sys) begin
 	if(ioctl_wr & tmss_download) tmss_loaded <= 1;
 	if(sys_reset) tmss_enable <= status[12];
 end
 
-wire [13:0] sms_fm_audio;
 wire        gun_type;
 wire  [7:0] gun_sensor_delay;
-wire        ym2612_quirk;
 
 cartridge cartridge
 (
 	.clk(clk_sys),
 	.clk_ram(clk_ram),
+	.clk_ram_capture(clk_107m_cap),
 	.reset(sys_reset),
 	.reset_sdram(~pll_locked),
 
@@ -659,17 +603,16 @@ cartridge cartridge
 	.cart_dl_wr(ioctl_wr),
 	.cart_dl_wait(ioctl_wait),
 
-	.cart_ms(cart_ms),
 	.cart_addr(cart_addr),
-	.cart_data(cart_data_rom),
-	.cart_data_en(cart_data_en_rom),
+	.cart_data(cart_data),
+	.cart_data_en(cart_data_en),
 	.cart_data_wr(cart_data_wr),
 	.cart_cs(cart_cs),
 	.cart_oe(cart_oe),
 	.cart_lwr(cart_lwr),
 	.cart_uwr(cart_uwr),
 	.cart_time(cart_time),
-	.cart_dtack(cart_dtack_rom),
+	.cart_dtack(cart_dtack),
 	.cart_dma(cart_dma),
 
 	.save_addr({sd_lba[6:0],sd_buff_addr}),
@@ -685,121 +628,12 @@ cartridge cartridge
 	.gun_type(gun_type),
 	.gun_sensor_delay(gun_sensor_delay),
 
-	.ym2612_quirk(ym2612_quirk),
-
-	.fm_en(~status[60]),
-	.fm_audio(sms_fm_audio)
-);
-
-
-///////////////////////////////////////////////////
-// MD+ Overlay (CDDA command intercept)
-///////////////////////////////////////////////////
-
-// HPS ↔ FPGA bridge for MD+ status + audio pointer exchange
-wire mdp_hps_playing;
-wire [7:0] mdp_hps_current_track;
-wire [15:0] mdp_audio_rd_ptr;
-wire [15:0] mdp_audio_wr_ptr;
-wire        mdp_audio_active;
-
-hps_ext hps_ext
-(
-	.clk_sys(clk_sys),
-	.reset(sys_reset),
-	.EXT_BUS(EXT_BUS),
-
-	.mdp_track_request(mdp_track_request),
-	.mdp_track_num(mdp_track_num),
-	.mdp_track_loop(mdp_track_loop),
-	.mdp_stop_request(mdp_stop_request),
-	.mdp_fade_sectors(mdp_fade_sectors),
-	.mdp_resume_request(mdp_resume_request),
-	.mdp_volume(mdp_volume),
-	.mdp_volume_request(mdp_volume_request),
-
-	.mdp_playing(mdp_hps_playing),
-	.mdp_current_track(mdp_hps_current_track),
-
-	.audio_rd_ptr(mdp_audio_rd_ptr),
-	.audio_wr_ptr(mdp_audio_wr_ptr),
-	.audio_active(mdp_audio_active)
-);
-
-md_plus md_plus
-(
-	.clk(clk_sys),
-	.reset(sys_reset),
-
-	.cart_addr(cart_addr),
-	.cart_data_wr(cart_data_wr),
-	.cart_cs(cart_cs),
-	.cart_oe(cart_oe),
-	.cart_lwr(cart_lwr),
-	.cart_uwr(cart_uwr),
-
-	.mdp_data_en(mdp_data_en),
-	.mdp_data_out(mdp_data_out),
-	.mdp_dtack(mdp_dtack),
-
-	.mdp_track_request(mdp_track_request),
-	.mdp_track_num(mdp_track_num),
-	.mdp_track_loop(mdp_track_loop),
-	.mdp_stop_request(mdp_stop_request),
-	.mdp_fade_sectors(mdp_fade_sectors),
-	.mdp_resume_request(mdp_resume_request),
-	.mdp_volume(mdp_volume),
-	.mdp_volume_request(mdp_volume_request),
-
-	.mdp_playing(mdp_hps_playing),
-	.mdp_current_track(mdp_hps_current_track),
-
-	.mdp_active(mdp_active),
-	.mdp_last_cmd(mdp_last_cmd)
-);
-
-// CDDA audio output from mdp_audio
-wire signed [15:0] cdda_l, cdda_r;
-
-mdp_audio mdp_audio
-(
-	.clk(clk_sys),
-	.reset(sys_reset),
-
-	// DDRAM interface
-	.DDRAM_CLK(DDRAM_CLK),
-	.DDRAM_BUSY(DDRAM_BUSY),
-	.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
-	.DDRAM_ADDR(DDRAM_ADDR),
-	.DDRAM_DOUT(DDRAM_DOUT),
-	.DDRAM_DOUT_READY(DDRAM_DOUT_READY),
-	.DDRAM_RD(DDRAM_RD),
-	.DDRAM_DIN(DDRAM_DIN),
-	.DDRAM_BE(DDRAM_BE),
-	.DDRAM_WE(DDRAM_WE),
-
-	// Ring buffer pointers (from/to hps_ext)
-	.active(mdp_audio_active),
-	.buf_wr_ptr(mdp_audio_wr_ptr),
-	.buf_rd_ptr(mdp_audio_rd_ptr),
-
-	// MD+ commands (directly from md_plus)
-	.track_start(mdp_track_request),
-	.stop_request(mdp_stop_request),
-	.fade_sectors(mdp_fade_sectors),
-	.volume(mdp_volume),
-	.resume_request(mdp_resume_request),
-	.osd_pause(OSD_STATUS & status[61]),
-
-	// Audio output
-	.audio_l(cdda_l),
-	.audio_r(cdda_r)
+	.ym2612_quirk(ym2612_quirk)
 );
 
 
 ///////////////////////////////////////////////////
 
-reg new_vmode;
 always @(posedge clk_sys) begin
 	reg old_pal;
 	int to;
@@ -874,54 +708,36 @@ video_cond video_cond
 	.vbl_out(vblank_c)
 );
 
-wire [2:0] scale = status[3:1];
-wire [2:0] sl = scale ? scale - 1'd1 : 3'd0;
-
-// A monitor that needs forced_scandoubler cannot show 15 kHz: there the interlaced
-// modes are doubled like the progressive ones, each field as a frame.
-wire sd_int = interlace & forced_scandoubler;
-wire int15k = interlace & ~forced_scandoubler;
-
-assign VGA_SL = {~int15k,~int15k}&sl[1:0];
+// FES: FES scales and places the picture itself, so the core gives it the
+// native picture, registered on its pixel enable, and the aspect ratio, in
+// place of video_mixer, video_freak and sd_interlace. Full screen is a zero
+// ratio, as upstream's. The light gun's cross is drawn over it as upstream gave
+// video_mixer.
+assign VGA_SL = 0;
 assign VGA_F1 = f1;
+assign VIDEO_ARX = status[49:48] ? 13'd0 : arx;
+assign VIDEO_ARY = status[49:48] ? 13'd0 : ary;
 
-wire vs_mix;
-video_mixer #(.LINE_LENGTH(400), .GAMMA(1)) video_mixer
-(
-	.*,
-
-	.scandoubler(~int15k && (scale || forced_scandoubler)),
-	.hq2x(scale==1),
-	.freeze_sync(),
-
-	.VGA_VS(vs_mix),
-	.VGA_DE(vga_de),
-	.R((lg_target && gun_mode && (~&status[44:43])) ? {8{lg_target[0]}} : r_c),
-	.G((lg_target && gun_mode && (~&status[44:43])) ? {8{lg_target[1]}} : g_c),
-	.B((lg_target && gun_mode && (~&status[44:43])) ? {8{lg_target[2]}} : b_c),
-
-	// Positive pulses.
-	.HSync(hs_c),
-	.VSync(vs_c),
-	.HBlank(hblank_c),
-	.VBlank(vblank_c)
-);
-
-sd_interlace sd_interlace
-(
-	.clk(CLK_VIDEO),
-	.enable(sd_int),
-	.delay(~f1),
-	.hs(VGA_HS),
-	.vs_in(vs_mix),
-	.vs_out(VGA_VS)
-);
+wire       lg_draw = lg_target && gun_mode && (~&status[44:43]);
+reg        vid_ce;
+reg  [7:0] vid_r, vid_g, vid_b;
+reg        vid_hs, vid_vs, vid_de;
+always @(posedge CLK_VIDEO) begin
+	vid_ce <= ce_pix;
+	if(ce_pix) begin
+		vid_r <= lg_draw ? {8{lg_target[0]}} : r_c;
+		vid_g <= lg_draw ? {8{lg_target[1]}} : g_c;
+		vid_b <= lg_draw ? {8{lg_target[2]}} : b_c;
+		{vid_hs, vid_vs} <= {hs_c, vs_c};
+		vid_de <= ~(hblank_c | vblank_c);
+	end
+end
+assign CE_PIXEL = vid_ce;
+assign {VGA_R, VGA_G, VGA_B} = {vid_r, vid_g, vid_b};
+assign {VGA_HS, VGA_VS, VGA_DE} = {vid_hs, vid_vs, vid_de};
 
 
 ///////////////////////////////////////////////////
-
-// FM + PSG base audio (before CDDA mix)
-wire [15:0] base_audio_l, base_audio_r;
 
 audio_cond audio_cond
 (
@@ -939,87 +755,90 @@ audio_cond audio_cond
 	.MOL_2612(MOL_2612),
 	.MOR_2612(MOR_2612),
 	.PSG(PSG),
-	.sms_fm_audio(sms_fm_audio),
 
-	.AUDIO_L(base_audio_l),
-	.AUDIO_R(base_audio_r)
+	.AUDIO_L(AUDIO_L), // FES: no CD audio to mix in
+	.AUDIO_R(AUDIO_R)
 );
-
-// Attenuate CDDA: 93/256 ≈ 0.363 — matched to Mega Drive hardware output via A/B recording comparisons
-wire signed [24:0] cdda_scaled_l = $signed(cdda_l) * $signed(9'd93);
-wire signed [24:0] cdda_scaled_r = $signed(cdda_r) * $signed(9'd93);
-wire signed [15:0] cdda_att_l = cdda_scaled_l[23:8];
-wire signed [15:0] cdda_att_r = cdda_scaled_r[23:8];
-
-// Saturating mix: FM/PSG + attenuated CDDA
-wire signed [16:0] mix_l = $signed(base_audio_l) + $signed(cdda_att_l);
-wire signed [16:0] mix_r = $signed(base_audio_r) + $signed(cdda_att_r);
-
-assign AUDIO_L = (mix_l[16] != mix_l[15]) ? {mix_l[16], {15{~mix_l[16]}}} : mix_l[15:0];
-assign AUDIO_R = (mix_r[16] != mix_r[15]) ? {mix_r[16], {15{~mix_r[16]}}} : mix_r[15:0];
 
 assign AUDIO_MIX = status[58:57];
 
 
 ///////////////////////////////////////////////////
 
+// FES: REGION. Upstream picks the region from the header, writes it back to the
+// menu's status word (hps_io's status_set) and retunes the PLL while the
+// cartridge is still loading. The FES runtime takes no status back from the
+// core, and the retune stops the clocks that hps_io and the SDRAM run on. So
+// the region is kept here, chosen when the header is in (every setting, a
+// fixed region too), and the loader is held while the PLL retunes with the
+// SDRAM idle. A changed setting takes effect with the next cartridge. The F1 to
+// F3 keys, which changed the region of a running game, are gone.
+reg        old_ready = 0;
+reg  [1:0] region_state = 0;
+reg        tune_ack_d = 0, tune_ack_d2 = 0;
+
 reg  [1:0] region_req;
-reg        region_set = 0;
-reg        region_set_rst = 0;
+always_comb begin
+	if(status[9]) region_req = status[7:6];
+	else if(status[8]) region_req = ioctl_index[7:6];
+	else begin
+		case(status[28:27])
+			0: if(hdr_u) region_req = 1;
+				else if(hdr_e) region_req = 2;
+				else if(hdr_j) region_req = 0;
+				else region_req = 1;
 
-wire       pressed = ps2_key[9];
-wire [8:0] code    = ps2_key[8:0];
-always @(posedge clk_sys) begin
-	reg old_state, old_ready = 0;
-	old_state <= ps2_key[10];
+			1: if(hdr_e) region_req = 2;
+				else if(hdr_u) region_req = 1;
+				else if(hdr_j) region_req = 0;
+				else region_req = 2;
 
-	if(old_state != ps2_key[10]) begin
-		casex(code)
-			'h005: begin region_req <= 0; region_set_rst <= pressed; region_set <= pressed; end // F1
-			'h006: begin region_req <= 1; region_set_rst <= pressed; region_set <= pressed; end // F2
-			'h004: begin region_req <= 2; region_set_rst <= pressed; region_set <= pressed; end // F3
+			2: if(hdr_u) region_req = 1;
+				else if(hdr_j) region_req = 0;
+				else if(hdr_e) region_req = 2;
+				else region_req = 1;
+
+			3: if(hdr_j) region_req = 0;
+				else if(hdr_u) region_req = 1;
+				else if(hdr_e) region_req = 2;
+				else region_req = 0;
 		endcase
 	end
+end
 
-	old_ready <= cart_hdr_ready;
-	if(~cart_ms & ~status[9] & ~old_ready & cart_hdr_ready) begin
-		if(~status[8]) begin
-			region_set <= 1;
-			case(status[28:27])
-				0: if(hdr_u) region_req <= 1;
-					else if(hdr_e) region_req <= 2;
-					else if(hdr_j) region_req <= 0;
-					else region_req <= 1;
+always @(posedge clk_sys) begin
+	tune_ack_d  <= tune_ack;
+	tune_ack_d2 <= tune_ack_d;
+	old_ready   <= cart_hdr_ready;
 
-				1: if(hdr_e) region_req <= 2;
-					else if(hdr_u) region_req <= 1;
-					else if(hdr_j) region_req <= 0;
-					else region_req <= 2;
+	// held from the clock that takes the word after the header
+	if(ioctl_wr & cart_download & (ioctl_addr == 'h200)) region_wait <= 1;
 
-				2: if(hdr_u) region_req <= 1;
-					else if(hdr_j) region_req <= 0;
-					else if(hdr_e) region_req <= 2;
-					else region_req <= 1;
-
-				3: if(hdr_j) region_req <= 0;
-					else if(hdr_u) region_req <= 1;
-					else if(hdr_e) region_req <= 2;
-					else region_req <= 0;
-			endcase
-		end
-		else begin
-			region_set <= |ioctl_index;
-			region_req <= ioctl_index[7:6];
-		end
-	end
-
-	if(old_ready & ~cart_hdr_ready) region_set <= 0;
+	case(region_state)
+		0: if(~old_ready & cart_hdr_ready) begin
+				region <= region_req;
+				region_state <= 1;
+			end
+		1: if(~ioctl_wait) begin // that word is in the SDRAM
+				if(region_pal != region[1]) begin
+					region_pal <= region[1];
+					region_state <= 2;
+				end
+				else region_state <= 3;
+			end
+		2: begin // region_pal is steady before CLK_50M sees the request
+				tune_req <= ~tune_req;
+				region_state <= 3;
+			end
+		3: if(tune_ack_d2 == tune_req) begin
+				region_wait <= 0;
+				region_state <= 0;
+			end
+	endcase
 end
 
 wire [3:0] hrgn = ioctl_data[3:0] - 4'd7;
 
-reg cart_hdr_ready = 0;
-reg hdr_j=0,hdr_u=0,hdr_e=0;
 always @(posedge clk_sys) begin
 	reg old_download;
 	old_download <= cart_download;
@@ -1056,8 +875,6 @@ wire [11:0] joy1 = status[4] ? joystick_0[11:0] : joystick_1[11:0];
 
 wire [6:0] md_io_port1, md_io_port2;
 
-wire [15:0] jcart_data;
-wire        jcart_th;
 
 md_io md_io
 (
@@ -1065,8 +882,7 @@ md_io md_io
 	.reset(sys_reset),
 
 	.MODE(status[5]),
-	.SMS(cart_ms),
-	.MULTITAP(cart_ms ? {|status[39:37], 1'b0} : status[38:37]),
+	.MULTITAP(status[38:37]),
 
 	.P1_UP(joy0[3]),
 	.P1_DOWN(joy0[2]),
@@ -1153,19 +969,9 @@ md_io md_io
 
 	.port2_out(md_io_port2),
 	.port2_in(PB_o  | {7{snac_port2}}),
-	.port2_dir(PB_d | {7{snac_port2}}),
-
-	.PS2_KEY(ps2_key),
-	.PS2_LED(ps2_kbd_led_status),
-	.KEYBOARD_OPT(status[22:21])
+	.port2_dir(PB_d | {7{snac_port2}})
 );
 
-wire [2:0] lg_target;
-wire       lg_sensor;
-wire       lg_a;
-wire       lg_b;
-wire       lg_c;
-wire       lg_start;
 
 lightgun lightgun
 (
@@ -1198,7 +1004,9 @@ lightgun lightgun
 	.BTN_START(lg_start)
 );
 
-wire [6:0] SNAC_IN;
+logic [6:0] SNAC_IN; // FES: logic: only variables are assigned procedurally (Quartus Pro)
+logic [6:0] user_out;
+assign USER_OUT = user_out;
 wire [6:0] SNAC_OUT;
 always_comb begin
 	SNAC_IN[0]  = USER_IN[1]; //up
@@ -1208,19 +1016,19 @@ always_comb begin
 	SNAC_IN[4]  = USER_IN[2]; //b TL
 	SNAC_IN[5]  = USER_IN[6]; //c TR GPIO7
 	SNAC_IN[6]  = USER_IN[4]; //  TH
-	USER_OUT[1] = SNAC_OUT[0];
-	USER_OUT[0] = SNAC_OUT[1];
-	USER_OUT[5] = SNAC_OUT[2];
-	USER_OUT[3] = SNAC_OUT[3];
-	USER_OUT[2] = SNAC_OUT[4];
-	USER_OUT[6] = SNAC_OUT[5];
-	USER_OUT[4] = SNAC_OUT[6];
+	user_out[1] = SNAC_OUT[0];
+	user_out[0] = SNAC_OUT[1];
+	user_out[5] = SNAC_OUT[2];
+	user_out[3] = SNAC_OUT[3];
+	user_out[2] = SNAC_OUT[4];
+	user_out[6] = SNAC_OUT[5];
+	user_out[4] = SNAC_OUT[6];
 end
 
-wire snac_port1 = (status[63:62] == 1);
+assign snac_port1 = (status[63:62] == 1);
 assign PA_i = snac_port1 ? SNAC_IN : md_io_port1;
 
-wire snac_port2 = (status[63:62] == 2);
+assign snac_port2 = (status[63:62] == 2);
 assign PB_i = snac_port2 ? SNAC_IN : md_io_port2;
 
 wire snac_port3 = (status[63:62] == 3);
@@ -1232,14 +1040,10 @@ assign SNAC_OUT = snac_port1 ? (PA_d | PA_o) : snac_port2 ? (PB_d | PB_o) : snac
 
 wire downloading = cart_download;
 
-reg bk_ena = 0;
-reg sav_pending = 0;
-wire bk_change;
 
+reg old_downloading = 0;
+reg old_change = 0;
 always @(posedge clk_sys) begin
-	reg old_downloading = 0;
-	reg old_change = 0;
-
 	old_downloading <= downloading;
 	if(~old_downloading & downloading) bk_ena <= 0;
 
@@ -1253,15 +1057,9 @@ end
 
 wire bk_load    = status[16];
 wire bk_save    = status[17] | (sav_pending & OSD_STATUS & status[13]);
-reg  bk_loading = 0;
-reg  bk_state   = 0;
 
+reg old_load = 0, old_save = 0, old_ack = 0;
 always @(posedge clk_sys) begin
-	reg old_downloading = 0;
-	reg old_load = 0, old_save = 0, old_ack;
-
-	old_downloading <= downloading;
-
 	old_load <= bk_load;
 	old_save <= bk_save;
 	old_ack  <= sd_ack;
@@ -1298,66 +1096,11 @@ always @(posedge clk_sys) begin
 end
 
 
-///////////////////////////////////////////////////
-// Cheat codes loading for WIDE IO (16 bit)
-reg [128:0] gg_code;
-wire        gg_available;
-
-// Code layout:
-// {clock bit, code flags,     32'b address, 32'b compare, 32'b replace}
-//  128        127:96          95:64         63:32         31:0
-// Integer values are in BIG endian byte order, so it up to the loader
-// or generator of the code to re-arrange them correctly.
-
-always_ff @(posedge clk_sys) begin
-	gg_code[128] <= 1'b0;
-
-	if (code_download & ioctl_wr) begin
-		case (ioctl_addr[3:0])
-			0:  gg_code[111:96]  <= ioctl_data; // Flags Bottom Word
-			2:  gg_code[127:112] <= ioctl_data; // Flags Top Word
-			4:  gg_code[79:64]   <= ioctl_data; // Address Bottom Word
-			6:  gg_code[95:80]   <= ioctl_data; // Address Top Word
-			8:  gg_code[47:32]   <= ioctl_data; // Compare Bottom Word
-			10: gg_code[63:48]   <= ioctl_data; // Compare top Word
-			12: gg_code[15:0]    <= ioctl_data; // Replace Bottom Word
-			14: begin
-				gg_code[31:16]   <= ioctl_data; // Replace Top Word
-				gg_code[128]     <=  1'b1;      // Clock it in
-			end
-		endcase
-	end
+// FES: no cheats. The bus words keep the register upstream gave them after the
+// cheat engine, which md_board's timing counts on.
+always @(posedge clk_md) begin
+	m68k_data <= m68k_bus_do;
+	z80_data <= z80_bus_do;
 end
-
-reg [15:0] m68k_data;
-always @(posedge clk_md) m68k_data <= m68k_genie_data;
-
-wire [15:0] m68k_genie_data;
-CODES #(.ADDR_WIDTH(24), .DATA_WIDTH(16), .BIG_ENDIAN(1)) codes_68k
-(
-	.clk(clk_sys),
-	.reset(cart_download | (code_download && ioctl_wr && !ioctl_addr)),
-	.enable(~status[24] & ~cart_ms),
-	.code(gg_code),
-	.available(gg_available),
-	.addr_in({m68k_addr, 1'b0}),
-	.data_in(m68k_bus_do),
-	.data_out(m68k_genie_data)
-);
-
-reg [7:0] z80_data;
-always @(posedge clk_md) z80_data <= z80_genie_data;
-
-wire [7:0] z80_genie_data;
-CODES #(.ADDR_WIDTH(16), .DATA_WIDTH(8)) codes_z80
-(
-	.clk(clk_sys),
-	.reset(cart_download | (code_download && ioctl_wr && !ioctl_addr)),
-	.enable(~status[24] & cart_ms),
-	.code(gg_code),
-	.addr_in(z80_addr),
-	.data_in(z80_bus_do),
-	.data_out(z80_genie_data)
-);
 
 endmodule

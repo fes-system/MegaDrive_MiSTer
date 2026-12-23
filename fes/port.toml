@@ -1,0 +1,127 @@
+# FES port metadata (ADR 0011). Read by the FES farm at the commit pinned in
+# fes-system/fes config/cores.toml. Rerun the licence scan after changing it.
+version = 1
+core_id = "mister.megadrive"
+project = "MegaDrive"
+system = "megadrive"       # FES system id, shared with native cores of the same machine
+family_id = "megadrive"
+label = "Mega Drive"
+description = "Sega Mega Drive and Genesis, rebuilt from the chips' die shots (Nuked-MD), with the SVP chip (MiSTer port)."
+core_class = "console"     # computer | console | handheld | arcade | utility
+standing = "experimental"
+upstream_repo = "https://github.com/MiSTer-devel/MegaDrive_MiSTer"
+mirror_branch = "main"
+credits = ["nukeykt (Nuked-MD)", "org, andkorzh and HardWareMan (emu-russia), Fritzchens Fritz (die shots and decaps)", "srg320 (SVP)", "Sorgelig and the MiSTer-devel contributors"]  # upstream authors, one short line each
+interfaces = [{ id = "fes.mister-shell", major = 1, minor = 8 }]  # picture shape (1.8)
+
+[media_profile]
+extensions = [".bin", ".gen", ".md"]
+requires_media = true
+supports_saves = true
+
+[presentation]
+family_label = "Mega Drive"
+
+[licence]
+# No default: upstream has no licence file at its root. Headerless files are
+# named below, each with where its licence comes from.
+
+[[licence.overrides]]
+path = "rtl/nuked-md/vram.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/ym_lib.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/ym3438_ch.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/ym3438_detune.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/ym3438_eg.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/ym3438_fsm.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/ym3438_io.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/ym3438_lfo.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/ym3438_op.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/ym3438_pg.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/ym3438_prescaler.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/ym3438_regs.v"
+license = "GPL-2.0-or-later"
+reason = "Nuked-MD file without a header: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/CEGen.vhd"
+license = "GPL-3.0-or-later"
+reason = "no header; the same file is in MiSTer-devel/SNES_MiSTer, whose LICENSE at the root is GPL-3.0"
+
+[[licence.overrides]]
+path = "rtl/EEPROM_STM95.sv"
+license = "GPL-3.0-or-later"
+reason = "no header; the same file is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0"
+
+[[licence.overrides]]
+path = "rtl/cofi.sv"
+license = "GPL-3.0-or-later"
+reason = "no header; the same file is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0"
+
+[[licence.overrides]]
+path = "rtl/lightgun.sv"
+license = "GPL-3.0-or-later"
+reason = "no header; the same file is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0"
+
+[[licence.overrides]]
+path = "rtl/SVP/SSP160x.vhd"
+license = "GPL-3.0-or-later"
+reason = "no header; the same file is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0"
+
+[[licence.overrides]]
+path = "rtl/SVP/SSP160x_PKG.vhd"
+license = "GPL-3.0-or-later"
+reason = "no header; the same file is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0"
+
+[[licence.overrides]]
+path = "rtl/SVP/SVP.vhd"
+license = "GPL-3.0-or-later"
+reason = "no header; the same file but for one later fix is in MiSTer-devel/Genesis_MiSTer, whose LICENSE at the root is GPL-3.0"
+
+[[licence.overrides]]
+path = "rtl/bram.vhd"
+license = "GPL-3.0-or-later"
+reason = "no header; taken from fes-system/SNES_MiSTer's rtl/bram.vhd (upstream MiSTer-devel/SNES_MiSTer, whose LICENSE at the root is GPL-3.0) with byte enables added"

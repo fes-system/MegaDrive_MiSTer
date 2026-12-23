@@ -199,6 +199,7 @@ module ym3438_io
 		.nval(timer_b_status_sl_out)
 		);
 	
+	wire [7:0] debug_data; // FES: declared before its first use (Quartus Pro)
 	reg [7:0] data_o_r;
 	reg [25:0] status_time;
 	
@@ -220,7 +221,6 @@ module ym3438_io
 	
 	assign irq = ~(timer_a_status_sl_out | timer_b_status_sl_out);
 	
-	wire [7:0] debug_data;
 	wire [15:0] debug_data_w;
 	wire [6:0] debug_data1_1;
 	wire [6:0] debug_data1_2;

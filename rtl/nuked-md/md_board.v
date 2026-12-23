@@ -20,9 +20,11 @@
  *
  */
 
-//`define M68K_CHEAT
-//`define Z80_CHEAT
-//`define EXT_CLOCKS
+// FES: set here, not in the project file: the FES shell builds the core's
+// sources in its own project (upstream's MegaDrive.qsf defines these three).
+`define M68K_CHEAT
+`define Z80_CHEAT
+`define EXT_CLOCKS
 //`define VRAM_128K
 
 module md_board

@@ -101,6 +101,10 @@ module fourway
 	input  [6:0] port2_dir
 );
 
+// FES: declared before their first use. Quartus Pro makes an implicit net of a
+// name used before its declaration (Warnings 16746, 16788).
+reg [2:0] n;
+
 wire [6:0] player_out[4];
 reg  [6:0] player_dir[4];
 
@@ -207,7 +211,6 @@ pad_io pad4
 assign port2_out = port2_dir | port2_in;
 assign port1_out = n[2] ? 7'h7C : player_out[n[1:0]];
 
-reg [2:0] n;
 always @(posedge clk) if(!port2_out[1:0]) n <= port2_out[6:4];
 
 always_comb begin

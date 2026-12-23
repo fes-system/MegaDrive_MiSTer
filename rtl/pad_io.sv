@@ -55,6 +55,12 @@ module pad_io
 	input  [6:0] port_dir
 );
 
+// FES: declared before their first use. Quartus Pro makes an implicit net of a
+// name used before its declaration (Warnings 16746, 16788).
+logic [5:0] pdata; // logic: only variables are assigned procedurally
+reg   [4:0] mdata;
+wire [6:0] gdata;
+
 assign port_out = (~port_dir & port_in) | (port_dir & (GUN_EN ? gdata : MOUSE_EN ? {2'b00,mdata} : {1'b1, pdata}));
 
 // GAMEPAD ------------------------------------------------------
@@ -88,7 +94,6 @@ always @(posedge clk) begin
 	end
 end
 
-wire [5:0] pdata;
 always @(posedge clk) begin
 	priority casex({SMS,JCNT,TH})
 		4'b1XXX: pdata <= { ~P_C,     ~P_B, ~P_RIGHT, ~P_LEFT, ~P_DOWN, ~P_UP}; 
@@ -103,7 +108,6 @@ end
 // MOUSE ------------------------------------------------------
 
 reg   [8:0] dx,dy;
-reg   [4:0] mdata;
 reg  [10:0] curdx,curdy;
 wire [10:0] newdx = curdx + {{3{MOUSE[4]}},MOUSE[15:8]};
 wire [10:0] newdy = MOUSE_FLIPY ? (curdy - {{3{MOUSE[5]}},MOUSE[23:16]}) : (curdy + {{3{MOUSE[5]}},MOUSE[23:16]});
@@ -177,7 +181,7 @@ reg gth;
 reg jth;
 reg mth;
 
-wire [6:0] gdata = GUN_TYPE ? {gth & jth, jdo} : {gth & mth, mdo};
+assign gdata = GUN_TYPE ? {gth & jth, jdo} : {gth & mth, mdo};
 wire [6:4] gdi   = port_in[6:4] | port_dir[6:4];
 
 always @(posedge clk) begin

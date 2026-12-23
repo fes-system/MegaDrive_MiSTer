@@ -20,6 +20,13 @@ module STM95XXX
 	output        ram_RnW        // RAM read/write (write is high)
 );
 
+// FES: declared before their first use. Quartus Pro makes an implicit net of a
+// name used before its declaration (Warnings 16746, 16788).
+logic [15:0] address;
+logic [7:0] data_in, data_out;
+logic bit_out;
+logic ram_write;
+
 assign ram_di = data_out;
 assign ram_addr = address[11:0];
 assign ram_RnW = ram_write;
@@ -47,12 +54,8 @@ enum bit [2:0] {
 
 int bit_count;
 
-logic [15:0] address;
-logic [7:0] data_in, data_out;
 logic [2:0] byte_ptr;
 logic old_sck;
-logic bit_out;
-logic ram_write;
 
 // Hardware registers
 logic [7:0] status; // {SRWD, 0, 0, 0, BP1, BP0, WEL, WIP};

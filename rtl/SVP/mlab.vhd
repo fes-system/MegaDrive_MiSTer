@@ -1,8 +1,17 @@
+-- FES: Mega Drive for the FES DE25 MiSTer shell (fes-system/MegaDrive_MiSTer, branch fes).
+-- Copyright (C) 2026 the FES contributors
+-- SPDX-License-Identifier: GPL-3.0-or-later
+--
+-- FES: upstream's mlab wraps altdpram, which Quartus Pro does not offer on
+-- Agilex 5. This is the same memory written to be inferred: the write port
+-- registers its address, data and enable on clock, and the read port is
+-- combinational from rdaddress (upstream's unregistered rdaddress and q).
+-- A read of the word being written sees the old word until the clock edge
+-- (upstream: CONSTRAINED_DONT_CARE).
+
 LIBRARY ieee;
 USE ieee.std_logic_1164.all;
-
-LIBRARY altera_mf;
-USE altera_mf.altera_mf_components.all;
+USE ieee.numeric_std.all;
 
 ENTITY mlab IS
 	generic (
@@ -22,40 +31,19 @@ ENTITY mlab IS
 END ENTITY;
 
 ARCHITECTURE SYN OF mlab IS
-	signal q0 : std_logic_vector((data_width - 1) downto 0);
+	type mem_t is array (0 to 2**addr_width-1) of std_logic_vector(data_width-1 downto 0);
+	signal mem : mem_t;
+	attribute ramstyle : string;
+	attribute ramstyle of mem : signal is "MLAB, no_rw_check";
 BEGIN
-	q<= q0 when cs = '1' else (others => '1');
+	process (clock)
+	begin
+		if rising_edge(clock) then
+			if wren = '1' then
+				mem(to_integer(unsigned(wraddress))) <= data;
+			end if;
+		end if;
+	end process;
 
-	altdpram_component : altdpram
-	GENERIC MAP (
-		indata_aclr => "OFF",
-		indata_reg => "INCLOCK",
-		intended_device_family => "Cyclone V",
-		lpm_type => "altdpram",
-		outdata_aclr => "OFF",
-		outdata_reg => "UNREGISTERED",
-		ram_block_type => "MLAB",
-		rdaddress_aclr => "OFF",
-		rdaddress_reg => "UNREGISTERED",
-		rdcontrol_aclr => "OFF",
-		rdcontrol_reg => "UNREGISTERED",
-		read_during_write_mode_mixed_ports => "CONSTRAINED_DONT_CARE",
-		width => data_width,
-		widthad => addr_width,
-		width_byteena => 1,
-		wraddress_aclr => "OFF",
-		wraddress_reg => "INCLOCK",
-		wrcontrol_aclr => "OFF",
-		wrcontrol_reg => "INCLOCK"
-	)
-	PORT MAP (
-		data 			=> data,
-		outclock 	=> clock,
-		rdaddress 	=> rdaddress,
-		wren 			=> wren,
-		inclock 		=> clock,
-		wraddress 	=> wraddress,
-		q 				=> q0
-	);
-
+	q <= mem(to_integer(unsigned(rdaddress))) when cs = '1' else (others => '1');
 END SYN;

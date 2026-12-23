@@ -131,10 +131,10 @@ wire [3:0] pad_6btn[12] = '{pad1qp[0],pad1qp[1],pad1qp[2],pad2qp[0],pad2qp[1],pa
 
 wire [1:0] new_state = PORT ? (port2_in[6:5] | port2_dir[6:5]) : (port1_in[6:5] | port1_dir[6:5]);
 
+reg [6:0] out; // FES: declared before its first use (Quartus Pro)
 assign port1_out = (~port1_dir & port1_in) | (port1_dir & out);
 assign port2_out = (~port2_dir & port2_in) | (port2_dir & out);
 
-reg [6:0] out;
 always @(posedge clk) begin
 
 	reg [4:0] cnt;

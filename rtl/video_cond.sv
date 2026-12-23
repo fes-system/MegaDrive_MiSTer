@@ -56,6 +56,10 @@ module video_cond
 	output            vbl_out
 );
 
+// FES: declared before their first use. Quartus Pro makes an implicit net of a
+// name used before its declaration (Warnings 16746, 16788).
+reg vde_brd, vde_nobrd;
+
 reg   [1:0] res_h = 0; // 248/256/320/320cor
 reg   [1:0] res_v = 0; // 192/224/240
 
@@ -64,8 +68,8 @@ wire [11:0] aryt[16] = '{/* 248 */ 21,49,105,0, /* 256 */ 21,49,105,0, /* 320 */
 
 always @(posedge clk) begin
 	if(border_en) begin
-		arx = (res_h[1] & h40corr) ? 12'd350 : 12'd320;
-		ary = pal ? 12'd288 : 12'd239;
+		arx <= (res_h[1] & h40corr) ? 12'd350 : 12'd320;
+		ary <= pal ? 12'd288 : 12'd239;
 	end
 	else begin
 		arx <= arxt[{res_h+(res_h[1]&h40corr),res_v}];
@@ -118,7 +122,6 @@ always @(posedge clk) begin
 	ce_pix <= ~hs_in ? ce_pix_gen : hclk1_ce;
 end
 
-reg vde_brd, vde_nobrd;
 reg hde_brd;
 always @(posedge clk) begin
 	reg        pal_r;
@@ -173,33 +176,21 @@ end
 wire vbl = ~(border_en ? vde_brd : vde_nobrd);
 wire hbl = ~(border_en ? hde_brd : vdp_de_h);
 
-video_cleaner cleaner
-(
-	.clk_vid(clk),
-	.ce_pix(ce_pix),
-
-	.interlace(interlace),
-	.f1(f1),
-
-	.R(r_in),
-	.G(g_in),
-	.B(b_in),
-	.HSync(hs_clean),
-	.VSync(vs_in),
-	.HBlank(hbl),
-	.VBlank(vbl),
-
-	.VGA_R(r_c),
-	.VGA_G(g_c),
-	.VGA_B(b_c),
-	.VGA_VS(vs_c),
-	.VGA_HS(hs_c),
-	.HBlank_out(hblank_c),
-	.VBlank_out(vblank_c)
-);
-
-wire [7:0] r_c, g_c, b_c;
-wire hs_c,vs_c,hblank_c,vblank_c;
+// FES: in place of sys/video_cleaner.sv, which the FES shell does not supply:
+// syncs turned active high (both arrive active low), the picture blanked under
+// them, and vertical changes moved to the matching horizontal edge, except on
+// the second field of an interlaced frame, whose half line is the point.
+reg  [7:0] r_c, g_c, b_c;
+reg        hs_c = 0, vs_c = 0, hblank_c = 1, vblank_c = 1;
+wire       hs_p = ~hs_clean, vs_p = ~vs_in;
+wire       hbl_p = hbl | hs_p, vbl_p = vbl | vs_p;
+always @(posedge clk) if(ce_pix) begin
+	{r_c, g_c, b_c} <= {r_in, g_in, b_in};
+	hs_c     <= hs_p;
+	hblank_c <= hbl_p;
+	if((interlace & f1) | (hs_p & ~hs_c))      vs_c     <= vs_p;
+	if((interlace & f1) | (~hbl_p & hblank_c)) vblank_c <= vbl_p;
+end
 
 cofi coffee
 (

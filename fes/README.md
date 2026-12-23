@@ -18,8 +18,12 @@ controller's own clock cannot take it at this rate.
 - Each bank is closed by a PRECHARGE of its own, five clocks after ACTIVE.
   Upstream's auto-precharge would start before the chips' tRAS is over.
 - Initialisation waits 1.2 ms after the PLL locks and issues ten refresh cycles.
-  Refresh comes every 7.7 us (upstream 7.9 us, more than the chips' 7.8 at the
-  PAL clock).
+  Refresh comes at most 7.8 us apart at both clocks, which is the chips' limit
+  (upstream's 850 clocks are 8.0 us at the PAL clock).
+- A waiting cartridge read goes before a refresh that is due; upstream does the
+  refresh first. The VDP's DMA takes its word 19 clocks after asking for it,
+  ready or not. A read takes 11 clocks, or 17 when an SVP access or a refresh has
+  just started, and more than 19 if it has to wait for both.
 
 ## Region and the PLL
 
@@ -71,6 +75,8 @@ the core's constraints are in `fes/port.sdc`.
 
 With Verilator: the controller against a model of the SDRAM chips that checks
 every command's timing; the EEPROM against upstream's, bit for bit; and the
-whole core (SVP left out) starting a small test ROM, which sums ROM words
-through the 68000, copies them to VRAM by DMA, sums them again and reads the
-region, in NTSC and PAL.
+whole core starting small test programs. One sums ROM words through the 68000,
+copies them to VRAM by DMA, sums them again and reads the region, in NTSC and
+PAL. Two run the SVP: its program and ROM reads from SDRAM, its DRAM, internal
+RAM and IRAM, the 68000 and the DMA reading its DRAM, and both of them reading
+ROM while the SVP reads it without a pause.

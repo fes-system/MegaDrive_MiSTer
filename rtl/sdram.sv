@@ -161,17 +161,22 @@ fes_sdram_capture #(.FALLING(1)) dq_capture
 // access manager
 always @(posedge clk) begin
 	rfs_cnt <= rfs_cnt + 1'd1;
-	if (rfs_cnt == 820) begin // FES: 7.8 us at the PAL clock too (upstream 850, 8.0 us)
+	if (rfs_cnt == 810) begin // FES: with two accesses ahead of it still 7.8 us at the PAL clock (upstream 850)
 		rfs <= 1;
 		rfs_cnt <= 0;
 	end
 
-	if (rfs_cnt == 410) rfs2 <= 1;
+	if (rfs_cnt == 405) rfs2 <= 1;
 	
 	if(state == STATE_IDLE && mode == MODE_NORMAL) begin
 		active <= 0;
 		ram_req <= 0;
-		if (rfs) begin
+		// FES: a waiting cartridge request goes before a refresh (upstream does it
+		// after). The VDP's DMA takes its word 19 clocks after it asks, ready or
+		// not, and behind an SVP access and a refresh the word is not there yet.
+		// The refresh follows in the next slot: this port can ask again only after
+		// its ack, and that comes later.
+		if (rfs && !pend[1]) begin
 			rfs <= 0;
 			rfs2 <= 0;
 			rfs_cnt <= 0;

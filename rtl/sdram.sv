@@ -56,7 +56,7 @@ module sdram
 	input      [15:0] din0,
 	output     [15:0] dout0,
 	input             req0,
-	output reg        ack0 = 0,
+	output reg        ack0,
 	
 	input      [24:1] addr1,
 	input             wrl1,
@@ -64,7 +64,7 @@ module sdram
 	input      [15:0] din1,
 	output     [15:0] dout1,
 	input             req1,
-	output reg        ack1 = 0,
+	output reg        ack1,
 	
 	input      [24:1] addr2,
 	input             wrl2,
@@ -72,8 +72,11 @@ module sdram
 	input      [15:0] din2,
 	output     [15:0] dout2,
 	input             req2,
-	output reg        ack2 = 0
+	output reg        ack2
 );
+
+// FES: apart from the port list, where Quartus Pro warns about it (21774)
+initial {ack0, ack1, ack2} = 0;
 
 assign SDRAM_nCS = 0;
 assign SDRAM_CKE = 1;

@@ -1,3 +1,48 @@
-# mister.megadrive reviewed signoff findings inside emu (fes-system/fes docs/mister-ports.md).
-# None yet: the core has not had a Quartus build.
+# Mega Drive's reviewed Design Assistant findings inside its own core (ADR 0011).
+# The DE25 package gate admits a port's failed signoff rule only when every
+# row of it matches exactly one basis here or in the shell's table
+# (sources/misteross/boards/de25nano/mister_shell/signoff_bases.py). Patterns
+# are Python regular expressions over the report's cells; <emu> is the core's
+# emu instance. Counts are exact, except that TMC-20602 and FLP-40006 bases
+# carry none (machine_findings.UNCOUNTED). Review a change to this file in the PR that
+# moves the port's pin.
 version = 1
+
+[[basis]]
+rule = "LNT-30010"
+name = "core-reset"
+count = 1
+match = { 0 = '<emu>sys_reset(?:~\d*DUPLICATE)?' }
+qualifier = """The core's reset, registered in clk_sys, resets the SVP and the audio \
+filters' sample clocks, clears the cartridge's and the pads' registers and gates tmss_enable, \
+which only loads during reset. All are in clk_sys; the timing gate requires recovery and \
+removal of the asynchronous ones."""
+
+[[basis]]
+rule = "LNT-30010"
+name = "m68k-clock-level"
+count = 1
+match = { 0 = '<emu>vclk_r(?:~\d*DUPLICATE)?' }
+qualifier = """The 68000's clock level, registered in clk_md. The Nuked model has no derived \
+clocks: its 68000 runs on clk_md and takes this level as data, which clears one register \
+and enables others. All are in clk_md."""
+
+[[basis]]
+rule = "LNT-30010"
+name = "vertical-sync"
+count = 1
+match = { 0 = '<emu>vh_vs(?:~\d*DUPLICATE)?' }
+qualifier = """The VDP's vertical sync, held in clk_md for two clocks, clears video_cond's \
+line counter and gates the registers that keep the frame's mode. Those are in CLK_VIDEO, the \
+same PLL's output at half the rate, and the crossing is timed."""
+
+[[basis]]
+rule = "TMC-20602"
+name = "chip-clock-tension"
+match = { 0 = '<emu>(?:md_board\|[A-Za-z0-9_.|]+?(?:\[(?:\d+|\*)\])?|vclk_r|zclk_r|md_reset|sys_reset)(?:~\d+)?(?:~\d*DUPLICATE|~_Duplicate(?:_?\d+)?)?' }
+qualifier = """Placement advisory, no fixed count: registers with many endpoints spread \
+across the core. The Nuked model runs every chip on clk_md and makes the chips' own clocks \
+as levels, so the registers behind one, such as the VDP's master clock, its prescaler and the \
+mode bits that select its dot clock, each reach some 8,700 others. Every clock meets setup, \
+hold, recovery and removal, which the gate requires separately. A fitter copy (~DUPLICATE) \
+is the same register."""

@@ -26,14 +26,16 @@ module eeprom_24c
 
 	input             scl,
 	input             sda_i,
-	output reg        sda_o = 1, // 0 pulls the line low
+	output reg        sda_o, // 0 pulls the line low
 
 	// save RAM: ram_q is ram_addr's byte a clock later
 	output     [12:0] ram_addr,
 	output reg  [7:0] ram_d,
-	output reg        ram_wr = 0,
+	output reg        ram_wr,
 	input       [7:0] ram_q
 );
+
+initial {sda_o, ram_wr} = 2'b10;
 
 // The cartridge port's writes last several clocks: take a level of the two
 // lines once it has held for four, both lines together, so that a write that

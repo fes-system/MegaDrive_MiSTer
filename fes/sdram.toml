@@ -1,7 +1,7 @@
 # Mega Drive (fes-system/MegaDrive_MiSTer, branch fes), built as
 # mister.megadrive. rtl/sdram.sv puts READ on the pins at the clk_ram edge that
 # leaves STATE_CONT. The DQ pins' own registers take the word on outclk_3,
-# clk_ram's rate 5.5 ns late, and fes_sdram_capture hands it to clk_ram's
+# clk_ram's rate 6 ns late, and fes_sdram_capture hands it to clk_ram's
 # falling edge 4.5 clocks after READ's edge. clk_ram is the PLL's outclk_1,
 # 107.4 MHz (NTSC) or 106.4 MHz (PAL).
 version = 1

@@ -11,7 +11,9 @@ under `fes/`; every edit to an upstream file is marked `FES:` with its reason.
 (PAL). The DE25's SDRAM chips allow CAS latency 2 only to 100 MHz, so it reads
 at 3, and it takes the word through the shell's `fes_sdram_capture` on a fourth
 PLL output (`rtl/pll.v`, `fes/sdram.toml`), because registers on the
-controller's own clock cannot take it at this rate.
+controller's own clock cannot take it at this rate. That output asks for 6 ns
+after the controller's clock. The core retunes the PLL, so the shell makes the
+clock from the output's high time and builds 9 of its 14 VCO periods, 5.99 ns.
 
 - An access is still seven clocks and starts as often as upstream's. A read's
   word arrives two clocks (19 ns) later, while the next access is under way.
@@ -67,9 +69,9 @@ declared before their first use; only variables are assigned procedurally;
 registers with an initial value are at module scope (one declared in an always
 block is loaded again on every clock); VHDL files come after the ones they use.
 The 68000's microcode is named from the project folder, as `.mem`, a type the
-shell stages, and `md_board.v` sets its own build options, because the shell
-does not read `MegaDrive.qsf`'s macros. `MegaDrive.sdc` keeps only the derives;
-the core's constraints are in `fes/port.sdc`.
+shell stages, and `md_board.v` sets the build options that upstream sets in
+`MegaDrive.qsf`. `MegaDrive.sdc` keeps only the derives; the core's constraints
+are in `fes/port.sdc`.
 
 ## Checked in simulation
 

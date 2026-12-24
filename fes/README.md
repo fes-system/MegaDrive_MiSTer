@@ -11,16 +11,26 @@ under `fes/`; every edit to an upstream file is marked `FES:` with its reason.
 (PAL). The DE25's SDRAM chips allow CAS latency 2 only to 100 MHz, so it reads
 at 3, and it takes the word through the shell's `fes_sdram_capture` on a fourth
 PLL output (`rtl/pll.v`, `fes/sdram.toml`), because registers on the
-controller's own clock cannot take it at this rate. That output asks for 6 ns
+controller's own clock cannot take it at this rate. That output asks for 7.2 ns
 after the controller's clock. The core retunes the PLL, so the shell makes the
-clock from the output's high time and builds 9 of its 14 VCO periods, 5.99 ns.
+clock from the output's high time, in whole VCO periods.
+
+It asked for 6 ns at first. In NTSC that takes the word 10.6 ns after the edge
+of the SDRAM's clock, enough on one DE25-Nano and too early on two others
+(2026-12-24): there the word was right from 10.7 ns. The timing analysis puts
+that point 1 ns earlier, because it knows no board delay and takes the chips'
+access time without a load. 7.2 ns takes the word 11.9 ns after the edge. Much
+later is not possible, or it misses the controller's falling edge.
 
 - An access is still seven clocks and starts as often as upstream's. A read's
   word arrives two clocks (19 ns) later, while the next access is under way.
 - Each bank is closed by a PRECHARGE of its own, five clocks after ACTIVE.
   Upstream's auto-precharge would start before the chips' tRAS is over.
 - Initialisation waits 1.2 ms after the PLL locks and issues ten refresh cycles.
-  Refresh comes at most 7.8 us apart at both clocks, which is the chips' limit
+  After the mode register it loads the extended mode register too: the chips are
+  mobile SDRAM, and their data sheet gives no drive strength for the outputs
+  until that is done. The core asks for full strength.
+- Refresh comes at most 7.8 us apart at both clocks, which is the chips' limit
   (upstream's 850 clocks are 8.0 us at the PAL clock).
 - A waiting cartridge read goes before a refresh that is due; upstream does the
   refresh first. The VDP's DMA takes its word 19 clocks after asking for it,

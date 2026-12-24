@@ -17,7 +17,7 @@ module  pll_0002(
 	output wire outclk_2,
 
 	// interface 'outclk3'
-	output wire outclk_3, // FES: outclk_1's rate, 6 ns late: the SDRAM read capture clock (fes/sdram.toml)
+	output wire outclk_3, // FES: outclk_1's rate, 7.2 ns late: the SDRAM read capture clock (fes/sdram.toml)
 
 	// interface 'locked'
 	output wire locked,
@@ -46,7 +46,7 @@ module  pll_0002(
 		.phase_shift2("0 ps"),
 		.duty_cycle2(50),
 		.output_clock_frequency3("107.386350 MHz"),
-		.phase_shift3("6000 ps"),
+		.phase_shift3("7200 ps"),
 		.duty_cycle3(50),
 		.output_clock_frequency4("0 MHz"),
 		.phase_shift4("0 ps"),

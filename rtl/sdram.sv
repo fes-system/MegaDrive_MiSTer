@@ -26,6 +26,8 @@
 //  - An explicit PRECHARGE five clocks after ACTIVE in place of auto-precharge,
 //    which at this clock would start before the chips' tRAS (42 ns) is over.
 //  - Initialisation waits for the PLL and issues the chips' refresh cycles.
+//  - Initialisation also loads the chips' extended mode register (mobile SDRAM).
+//    Without that their outputs drive with a strength the data sheet leaves open.
 //  - SDRAM_DQ is driven from a registered word and enable, and every register
 //    with an initial value is at module scope (both for Quartus Pro).
 
@@ -89,6 +91,7 @@ localparam OP_MODE        = 2'd0; // only 0 (standard operation) allowed
 localparam NO_WRITE_BURST = 1'd1; // 0=write burst enabled, 1=only single access write
 
 localparam MODE = { 3'b000, NO_WRITE_BURST, OP_MODE, CAS_LATENCY, ACCESS_TYPE, BURST_LENGTH}; 
+localparam EXT_MODE = 13'd0; // FES: full drive strength, refresh of all banks
 
 localparam STATE_IDLE  = 3'd0;             // state to check the requests
 localparam STATE_START = STATE_IDLE+1'd1;  // state in which a new command is started
@@ -257,7 +260,7 @@ always @(posedge clk) begin
 		if(reset != 0) begin
 			reset <= reset - 5'd1;
 			if(reset == 14)     mode <= MODE_PRE;
-			else if(reset == 3) mode <= MODE_LDM;
+			else if(reset == 3 || reset == 2) mode <= MODE_LDM; // FES: the mode register, then the extended one
 			else                mode <= MODE_RESET;
 		end
 		else mode <= MODE_NORMAL;
@@ -267,6 +270,7 @@ end
 // reset counts 12 to 3 while mode is MODE_RESET between PRECHARGE and LOAD MODE:
 // ten refresh cycles there (the chips ask for eight).
 wire init_rfs = (reset <= 12 && reset >= 3);
+wire init_ext = (reset == 1); // FES: the second LOAD MODE, with BA = 2
 
 localparam CMD_NOP             = 3'b111;
 localparam CMD_ACTIVE          = 3'b011;
@@ -283,7 +287,7 @@ assign SDRAM_DQ = dq_oe ? dq_out : 16'hZZZZ;
 
 // SDRAM state machines
 always @(posedge clk) begin
-	if(state == STATE_START) SDRAM_BA <= (mode == MODE_NORMAL) ? ba : 2'b00;
+	if(state == STATE_START) SDRAM_BA <= (mode == MODE_NORMAL) ? ba : (mode == MODE_LDM && init_ext) ? 2'b10 : 2'b00;
 
 	dq_oe <= 0;
 	{SDRAM_DQMH, SDRAM_DQML} <= 2'b00;
@@ -313,7 +317,7 @@ always @(posedge clk) begin
 		case(mode)
 			MODE_LDM: begin
 				{SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_LOAD_MODE;
-				SDRAM_A <= MODE;
+				SDRAM_A <= init_ext ? EXT_MODE : MODE;
 			end
 			MODE_PRE: begin
 				{SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} <= CMD_PRECHARGE;

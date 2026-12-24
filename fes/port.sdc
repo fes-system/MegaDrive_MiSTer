@@ -1,7 +1,7 @@
 # Mega Drive (fes-system/MegaDrive_MiSTer, branch fes), built as
 # mister.megadrive. Upstream's MegaDrive.sdc, reviewed for the DE25 MiSTer
-# shell, which builds the core's PLL as a cascade whose HVIO IOPLL pll_cfg
-# retunes between NTSC and PAL.
+# shell, which builds the core's PLL as an HVIO IOPLL that pll_cfg retunes
+# between NTSC and PAL.
 #
 # clk_sys (outclk_0) and the picture clock (outclk_2) run at half the rate of
 # clk_md and clk_ram (outclk_1), from the same VCO in both settings, so every

@@ -32,10 +32,16 @@ later is not possible, or it misses the controller's falling edge.
   until that is done. The core asks for full strength.
 - Refresh comes at most 7.8 us apart at both clocks, which is the chips' limit
   (upstream's 850 clocks are 8.0 us at the PAL clock).
+- A refresh takes nine clocks (84 ns), two more than an access. The DE25's chips
+  are busy with it for 80 ns, longer than the chips on MiSTer's modules, and
+  upstream's seven clocks are 65 ns.
 - A waiting cartridge read goes before a refresh that is due; upstream does the
   refresh first. The VDP's DMA takes its word 19 clocks after asking for it,
-  ready or not. A read takes 11 clocks, or 17 when an SVP access or a refresh has
-  just started, and more than 19 if it has to wait for both.
+  ready or not. A read takes 11 clocks, 17 when an SVP access has just started
+  and 19 when a refresh has, and more if it has to wait for both.
+- Only a cartridge access brings the next refresh forward; upstream lets every
+  port do it. The refresh behind it is over before the DMA asks again, so a DMA
+  that is running never waits for one.
 
 ## Region and the PLL
 

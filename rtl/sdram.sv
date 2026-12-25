@@ -28,6 +28,8 @@
 //  - Initialisation waits for the PLL and issues the chips' refresh cycles.
 //  - Initialisation also loads the chips' extended mode register (mobile SDRAM).
 //    Without that their outputs drive with a strength the data sheet leaves open.
+//  - A refresh takes nine clocks, because the chips are busy with it for tRFC
+//    (80 ns), and only a cartridge access brings the next one forward.
 //  - SDRAM_DQ is driven from a registered word and enable, and every register
 //    with an initial value is at module scope (both for Quartus Pro).
 
@@ -93,18 +95,19 @@ localparam NO_WRITE_BURST = 1'd1; // 0=write burst enabled, 1=only single access
 localparam MODE = { 3'b000, NO_WRITE_BURST, OP_MODE, CAS_LATENCY, ACCESS_TYPE, BURST_LENGTH}; 
 localparam EXT_MODE = 13'd0; // FES: full drive strength, refresh of all banks
 
-localparam STATE_IDLE  = 3'd0;             // state to check the requests
+localparam STATE_IDLE  = 4'd0;             // state to check the requests
 localparam STATE_START = STATE_IDLE+1'd1;  // state in which a new command is started
 localparam STATE_CONT  = STATE_START+RASCAS_DELAY;
 localparam STATE_PRE   = STATE_CONT+3'd3;  // tRAS=42ns -> 5 cycles from START; tRP=18ns -> 2 cycles to the next
 localparam STATE_LAST  = STATE_PRE;        // last state in cycle
+localparam STATE_RFC   = STATE_LAST+2'd2;  // FES: last state of a refresh; tRFC=80ns -> 9 cycles to the next command
 
 localparam MODE_NORMAL = 2'b00;
 localparam MODE_RESET  = 2'b01;
 localparam MODE_LDM    = 2'b10;
 localparam MODE_PRE    = 2'b11;
 
-reg  [2:0] state = STATE_IDLE;
+reg  [3:0] state = STATE_IDLE;
 reg  [1:0] mode = MODE_RESET;
 reg  [4:0] reset = 5'h1f;
 reg [22:1] a;
@@ -115,6 +118,7 @@ reg  [1:0] dqm;
 reg        active = 0;
 reg  [2:0] ram_req = 0;
 wire [2:0] wr = {wrl2|wrh2,wrl1|wrh1,wrl0|wrh0};
+wire       last = (state == (active ? STATE_LAST : STATE_RFC)); // FES: without an access it is a refresh or an initialisation command
 
 reg [15:0] dout;
 
@@ -198,7 +202,6 @@ always @(posedge clk) begin
 			active <= 1;
 			ram_req[0] <= 1;
 			issued[0] <= req0;
-			rfs <= rfs2;
 			state <= STATE_START;
 		end
 		else if (pend[1]) begin
@@ -209,6 +212,8 @@ always @(posedge clk) begin
 			active <= 1;
 			ram_req[1] <= 1;
 			issued[1] <= req1;
+			// FES: only here (upstream: every port). Behind this port's access a
+			// refresh is over before the VDP's DMA asks again, 24 clocks later.
 			rfs <= rfs2;
 			state <= STATE_START;
 		end
@@ -220,7 +225,6 @@ always @(posedge clk) begin
 			active <= 1;
 			ram_req[2] <= 1;
 			issued[2] <= req2;
-			rfs <= rfs2;
 			state <= STATE_START;
 		end
 	end
@@ -237,7 +241,7 @@ always @(posedge clk) begin
 
 	if(mode != MODE_NORMAL || state != STATE_IDLE || reset) begin
 		state <= state + 1'd1;
-		if(state == STATE_LAST) state <= STATE_IDLE;
+		if(last) state <= STATE_IDLE;
 	end
 
 	// An access the PLL's restart cut short is still due.
@@ -254,9 +258,9 @@ end
 always @(posedge clk) begin
 	if(init_hold) begin
 		reset <= 5'h1f;
-		if(state == STATE_LAST) mode <= MODE_RESET;
+		if(last) mode <= MODE_RESET;
 	end
-	else if(state == STATE_LAST) begin
+	else if(last) begin
 		if(reset != 0) begin
 			reset <= reset - 5'd1;
 			if(reset == 14)     mode <= MODE_PRE;

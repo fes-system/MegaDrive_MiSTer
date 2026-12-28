@@ -125,3 +125,13 @@ reason = "no header; the same file but for one later fix is in MiSTer-devel/Gene
 path = "rtl/bram.vhd"
 license = "GPL-3.0-or-later"
 reason = "no header; taken from fes-system/SNES_MiSTer's rtl/bram.vhd (upstream MiSTer-devel/SNES_MiSTer, whose LICENSE at the root is GPL-3.0) with byte enables added"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/68k_ncode.mem"
+license = "GPL-2.0-or-later"
+reason = "The 68000 microcode nukeykt published as part of Nuked-MD: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"
+
+[[licence.overrides]]
+path = "rtl/nuked-md/68k_ucode.mem"
+license = "GPL-2.0-or-later"
+reason = "The 68000 microcode nukeykt published as part of Nuked-MD: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later"

@@ -130,6 +130,18 @@
       "path": "rtl/nuked-md/68k.v"
     },
     {
+      "basis": "override: The 68000 microcode nukeykt published as part of Nuked-MD: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/68k_ncode.mem"
+    },
+    {
+      "basis": "override: The 68000 microcode nukeykt published as part of Nuked-MD: rtl/nuked-md/LICENSE (GPL-2.0) covers the directory, and its headed files say version 2 or later",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/nuked-md/68k_ucode.mem"
+    },
+    {
       "basis": "header",
       "copyright": [
         "Copyright (C) 2023 nukeykt"

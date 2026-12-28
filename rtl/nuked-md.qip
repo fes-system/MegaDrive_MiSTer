@@ -19,3 +19,6 @@ set_global_assignment -name VERILOG_FILE [file join $::quartus(qip_path) nuked-m
 set_global_assignment -name VERILOG_FILE [file join $::quartus(qip_path) nuked-md/68k.v ]
 set_global_assignment -name VERILOG_FILE [file join $::quartus(qip_path) nuked-md/fc1004.v ]
 set_global_assignment -name VERILOG_FILE [file join $::quartus(qip_path) nuked-md/md_board.v ]
+# FES: 68k.v loads these two by name; listing them puts them in the licence record.
+set_global_assignment -name MIF_FILE [file join $::quartus(qip_path) nuked-md/68k_ncode.mem ]
+set_global_assignment -name MIF_FILE [file join $::quartus(qip_path) nuked-md/68k_ucode.mem ]

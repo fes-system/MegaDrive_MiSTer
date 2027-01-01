@@ -1,4 +1,19 @@
-**This is the FES DE25 port. See [fes/README.md](fes/README.md) for what it changes and leaves out.**
+**This is the [FES](https://github.com/fes-system/fes) version, for the DE25-Nano.** It builds the Mega Drive as `mister.megadrive`, from [MiSTer-devel/MegaDrive_MiSTer](https://github.com/MiSTer-devel/MegaDrive_MiSTer). The work is on the `fes` branch.
+
+What FES changed:
+
+- A new SDRAM controller for the DE25's memory chips, which also keeps the SVP (*Virtua Racing*) and DMA fed.
+- The region is chosen while the cartridge loads. A changed region setting takes effect with the next cartridge.
+- The cartridge EEPROM and video RAM parts are our own. Upstream's state no licence.
+- The pad's buttons are where the real console's pad has them.
+- FES scales and places the picture itself, so the menu has no scaler, crop or scandoubler options.
+- No Master System mode, MD+, Saturn keyboard or cheats.
+
+Every change, with its reason, is in [fes/README.md](fes/README.md). Games tested on FES are listed at [fes-system.org](https://fes-system.org/cores/).
+
+The rest of this page is upstream's and describes the MiSTer build. Its installation steps and some of its features don't apply to FES.
+
+---
 
 # Nuked-MD port for MiSTer
 

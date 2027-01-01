@@ -55,6 +55,12 @@ region. A changed Region, Auto Region or Priority setting takes effect with the
 next cartridge. The F1 to F3 keys, which changed a running game's region, are
 gone. `fes/pll_reconfig_profiles.json` gives the shell the two clock sets.
 
+## Pad
+
+FES names a pad's buttons by place: A is the bottom one, B the right, X the
+left and Y the top. The `jn` line puts A, B and C on X, A and B, from left to
+right as on a real Mega Drive pad, and X, Y and Z on L, Y and R above them.
+
 ## Left out
 
 - **Master System mode**, with its FM chip (`rtl/VM2413`, whose terms forbid

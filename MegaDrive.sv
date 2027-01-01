@@ -131,7 +131,10 @@ localparam CONF_STR = {
 	"O[61],Pause When OSD is Open,No,Yes;",
 	"R[0],Reset;",
 	"J1,A,B,C,Start,Mode,X,Y,Z;",
-	"jn,A,B,R,Start,Select,X,Y,L;", // name map to SNES layout.
+	// FES: a pad's A, B, X, Y are its bottom, right, left and top buttons, so each
+	// Mega Drive button is where a real pad has it: A, B, C from left to right, and
+	// X, Y, Z above them. Upstream: A,B,R,Start,Select,X,Y,L.
+	"jn,X,A,B,Start,Select,L,Y,R;",
 	"jp,Y,B,A,Start,Select,L,X,R;", // positional map to SNES layout (3 button friendly)
 	"V,v",`BUILD_DATE
 };
